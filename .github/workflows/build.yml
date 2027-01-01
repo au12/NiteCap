@@ -129,10 +129,12 @@ jobs:
             screencapture -x -o -l "$(cat /tmp/nitecap-window)" "out/$1-${2:-light}.png"
             pkill -x NiteCap; sleep 1
           }
-          for page in menu main keys dimming help overlay icon news updates about; do shoot $page; done
+          for page in menu main keys dimming help icon news updates about; do shoot $page; done
           shoot menu dark; shoot news dark; shoot icon dark; shoot main dark
-          /Applications/NiteCap.app/Contents/MacOS/NiteCap --demo --shot overlay & sleep 4
-          screencapture -x out/screen.png; pkill -x NiteCap || true
+          for style in pill titled square; do for look in light dark; do
+            /Applications/NiteCap.app/Contents/MacOS/NiteCap --demo --shot overlay $look --style $style & sleep 4
+            screencapture -x "out/screen-$style-$look.png"; pkill -x NiteCap || true; sleep 1
+          done; done
           ls -la out
       - uses: actions/upload-artifact@v4
         with:

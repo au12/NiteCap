@@ -12,7 +12,7 @@ Out of scope: display brightness, external keyboards' lights, colors and effects
 - No Liquid Glass: CI builds with the macOS 15 SDK on purpose.
 - The logo is a keycap in a nightcap with the Option symbol as its face: closed eyes, nose, crooked mouth. Flat colors. The menu bar has the face and cap alone, as a template image. `MenuIcon.swift` and `Resources/menu-icon.svg` hold the same shapes; change both.
 - One-click updates (`Updater.swift`): a new version has to be newer, signed by the running app's own team, and notarized, in that order of trust. Every release carries `NiteCap-X.Y.Z-mac.zip` for it. `scripts/test-update.sh` does a whole update in CI and checks that a fake is refused.
-- The overlay sits where macOS 26 and later show brightness, in the same shape, but frosted instead of Liquid Glass.
+- The overlay follows the macOS version (`OverlayStyle`): a pill on 27 and later, a titled panel on 26, a square on 14 and 15, each where that macOS shows its own brightness. All are frosted, not Liquid Glass, and all show the level's name ("Extra dim 4 of 10", "macOS minimum", "50%"): Adam wants the wording kept.
 - Not for the App Store: it needs CoreBrightness, which is private.
 
 ## Layout
