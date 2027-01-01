@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/icon.png" width="128" alt="NiteCap icon: a sleeping key in a nightcap"></p>
+<p align="center"><img src="docs/icon.png" width="128" alt="NiteCap icon: a key in a nightcap, with the Option symbol as its sleeping face"></p>
 <h1 align="center">NiteCap</h1>
 <p align="center">Brings back the keyboard brightness keys on modern MacBooks,<br>and goes darker than macOS allows.</p>
 

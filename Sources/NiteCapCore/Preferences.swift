@@ -37,13 +37,16 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var autoWasOn = false
     public var debugUntil: Date?
     public var hasRunBefore = false
+    /// The newest "what's new" note this person has closed.
+    public var newsSeen = 0
+    public static let latestNews = 1
     public var tuning: [Tuner.Result]?
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case rung, lastLit, method, floorStep, rates, functionKeys, showOverlay, shortcuts, displacedMappings
-        case autoWasOn, debugUntil, hasRunBefore, tuning
+        case autoWasOn, debugUntil, hasRunBefore, newsSeen, tuning
     }
 
     /// A missing or unreadable entry falls back to its default instead of losing the whole file.
@@ -56,7 +59,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         functionKeys = get(.functionKeys, functionKeys); showOverlay = get(.showOverlay, showOverlay)
         shortcuts = get(.shortcuts, shortcuts); displacedMappings = get(.displacedMappings, displacedMappings)
         autoWasOn = get(.autoWasOn, autoWasOn); debugUntil = get(.debugUntil, Date?.none)
-        hasRunBefore = get(.hasRunBefore, hasRunBefore); tuning = get(.tuning, [Tuner.Result]?.none)
+        hasRunBefore = get(.hasRunBefore, hasRunBefore); newsSeen = get(.newsSeen, newsSeen); tuning = get(.tuning, [Tuner.Result]?.none)
     }
 
     public static func load(from url: URL) -> Preferences {

@@ -22,16 +22,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let first = !model.preferences.hasRunBefore
         model.start()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "moon.zzz", accessibilityDescription: "NiteCap")
-        image?.isTemplate = true
-        item.button?.image = image
+        item.button?.image = MenuIcon.image
         item.button?.target = self
         item.button?.action = #selector(toggle)
         self.item = item
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: menuView)
         if let i = CommandLine.arguments.firstIndex(of: "--shot") { shot(Array(CommandLine.arguments[(i + 1)...])) }
-        else if first { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.toggle() } }
+        else if first || model.hasNews { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.toggle() } }
     }
 
     private var menuView: some View {
@@ -73,9 +71,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func shot(_ arguments: [String]) {
         let name = arguments.first ?? "main"
         if arguments.contains("dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
-        if name == "menu" || name == "overlay" {
+        if name == "news" { model.demoNews() }
+        if ["menu", "news", "overlay", "icon"].contains(name) {
             let w = makeWindow()
             w.contentViewController = name == "menu" ? NSHostingController(rootView: AnyView(menuView))
+                : name == "news" ? NSHostingController(rootView: AnyView(menuView))
+                : name == "icon" ? NSHostingController(rootView: AnyView(HStack(spacing: 24) {
+                    Image(nsImage: MenuIcon.image)
+                    Image(nsImage: MenuIcon.image).resizable().frame(width: 144, height: 144)
+                }.padding(24)))
                 : NSHostingController(rootView: AnyView(OverlayView(fraction: 0.15, name: "Extra dim 4 of 10", lit: true).padding(24)))
             w.title = "NiteCap"
             w.center()

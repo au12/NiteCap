@@ -46,6 +46,7 @@ final class AppModel: ObservableObject {
         if demo {
             p.rung = .dim(5)
             p.hasRunBefore = true
+            p.newsSeen = Preferences.latestNews
             p.floorStep = 13
             port = SimulatedKeyboard(clock: { ProcessInfo.processInfo.systemUptime }, level: 0.4)
         } else {
@@ -82,6 +83,7 @@ final class AppModel: ObservableObject {
             applyKeys()
             if !preferences.hasRunBefore {
                 preferences.hasRunBefore = true
+                preferences.newsSeen = Preferences.latestNews
                 setStartsAtLogin(true, quietly: true)
                 save()
             }
@@ -127,6 +129,12 @@ final class AppModel: ObservableObject {
         trace.flush()
         try? FileManager.default.removeItem(at: Self.runningFile)
     }
+
+    // MARK: What's new
+
+    var hasNews: Bool { preferences.newsSeen < Preferences.latestNews }
+    func closeNews() { preferences.newsSeen = Preferences.latestNews; save() }
+    func demoNews() { if demo { preferences.newsSeen = 0 } }
 
     // MARK: Level
 

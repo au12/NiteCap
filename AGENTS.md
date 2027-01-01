@@ -10,6 +10,7 @@ Out of scope: display brightness, external keyboards' lights, colors and effects
 - F5 and F6 work by turning their media keys into F18 and F19 with `hidutil`, on the built-in keyboard only, then registering those as Carbon hot keys. That needs no Accessibility permission. Other key changes are kept; quitting puts everything back.
 - Normal levels are left to macOS. NiteCap only holds the light itself below the macOS minimum.
 - No Liquid Glass: CI builds with the macOS 15 SDK on purpose.
+- The logo is a keycap in a nightcap with the Option symbol as its face: closed eyes, nose, crooked mouth. Flat colors. The menu bar has the face and cap alone, as a template image. `MenuIcon.swift` and `Resources/menu-icon.svg` hold the same shapes; change both.
 - Not for the App Store: it needs CoreBrightness, which is private.
 
 ## Layout

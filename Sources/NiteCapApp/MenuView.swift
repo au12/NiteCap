@@ -7,6 +7,7 @@ struct MenuView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if model.hasNews { NewsNote() }
             HStack {
                 Text("Keyboard").font(.headline)
                 Spacer()
@@ -32,6 +33,30 @@ struct MenuView: View {
         }
         .padding(14)
         .frame(width: 290)
+    }
+}
+
+/// Shown once after an update, to people who already use NiteCap.
+struct NewsNote: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(nsImage: MenuIcon.image).resizable().frame(width: 36, height: 36).foregroundStyle(.primary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("NiteCap has a new face").fontWeight(.medium)
+                    Text("Look for it in the menu bar, where the moon was.").font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack {
+                Link("What changed", destination: BuildInfo.repo.appendingPathComponent("blob/main/CHANGELOG.md")).font(.caption)
+                Spacer()
+                Button("Got it") { model.closeNews() }.controlSize(.small)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.indigo.opacity(0.12)))
     }
 }
 

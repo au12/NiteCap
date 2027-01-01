@@ -124,8 +124,8 @@ jobs:
             screencapture -x -o -l "$(cat /tmp/nitecap-window)" "out/$1-${2:-light}.png"
             pkill -x NiteCap; sleep 1
           }
-          for page in menu main keys dimming help overlay; do shoot $page; done
-          shoot menu dark; shoot main dark
+          for page in menu main keys dimming help overlay icon news; do shoot $page; done
+          shoot menu dark; shoot news dark; shoot icon dark; shoot main dark
           ls -la out
       - uses: actions/upload-artifact@v4
         with:

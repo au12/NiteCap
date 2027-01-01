@@ -296,6 +296,12 @@ final class StorageTests: XCTestCase {
         try p.save(to: url)
         XCTAssertEqual(Preferences.load(from: url), p)
     }
+    func testSettingsFromBeforeNewsShowIt() throws {
+        let url = temp()
+        try Preferences().save(to: url)
+        try #"{"hasRunBefore":true}"#.write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertLessThan(Preferences.load(from: url).newsSeen, Preferences.latestNews)
+    }
     func testDamagedFileKeepsWhatItCan() throws {
         let url = temp()
         try Preferences().save(to: url)
