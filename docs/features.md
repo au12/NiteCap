@@ -30,6 +30,8 @@ Under **Settings, Extra-dim levels**. It tries three ways of holding a dim level
 
 ## Updates
 
+![The Updates page](screenshots/desktop-updates-light.png)
+
 NiteCap asks GitHub once a day whether there's a newer version. When there is, the menu and the top of Settings show it with an **Update** button. One click downloads it, installs it and opens NiteCap again, with your level and settings as they were.
 
 You can also check yourself under **Settings, Updates**, or turn the daily check off there. An update is installed only if it's signed by the same developer as the copy you have and notarized by Apple. If anything goes wrong, you keep the version you have.

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.1 — 2027-01-01
+
+NiteCap can now update itself. Install this version the usual way, and the ones after it take one click.
+
+### Added
+- **One-click updates.** When there's a new version, the menu and Settings show an Update button. It downloads and installs the new version and opens NiteCap again, with your level and settings as they were.
+- **A check once a day.** It asks GitHub for the newest version number and nothing else. You can turn it off under Settings, Updates.
+- **Only the real thing gets installed.** An update has to be signed by the same developer as your copy and notarized by Apple. If anything goes wrong, you keep the version you have.
+
 ## v0.2.0 — 2027-01-01
 
 NiteCap has a new face, as its app icon and in the menu bar.
