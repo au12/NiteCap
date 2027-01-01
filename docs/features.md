@@ -14,7 +14,7 @@ You can add shortcuts of your own under **Settings, Keys**: any key with ‚åò, ‚å
 
 ### On screen
 
-A press shows the level and its name for a moment. It looks like your macOS's own brightness overlay and sits in the same place: a pill at the top right on macOS 27, a panel with a title there on macOS 26, and a square near the bottom on macOS 14 and 15. You can turn it off in Settings.
+A press shows the level and its name for a moment. It looks like your macOS's own brightness overlay and sits in the same place: a pill at the top right on macOS 27, a panel with a title there on macOS 26, and a square near the bottom on macOS 14 and 15. NiteCap's menu bar icon lights up with it. You can turn it off in Settings.
 
 ## Levels
 

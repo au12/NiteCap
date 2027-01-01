@@ -57,6 +57,8 @@ final class Overlay {
     private lazy var panel = make()
     private var hide: DispatchWorkItem?
     private var shows = 0
+    /// True as it appears, false as it starts to go: the menu bar icon lights up with it.
+    var onVisible: (Bool) -> Void = { _ in }
 
     func show(fraction: Double, name: String, stay: Bool = false) {
         level.fraction = fraction
@@ -71,6 +73,7 @@ final class Overlay {
         // Through the animator, which also ends a fade-out in progress.
         NSAnimationContext.runAnimationGroup { $0.duration = 0; panel.animator().alphaValue = 1 }
         panel.orderFrontRegardless()
+        onVisible(true)
         guard !stay else { return }
         let mine = shows
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.fadeOut(mine) } }
@@ -81,6 +84,7 @@ final class Overlay {
     var windowNumber: Int { panel.windowNumber }
 
     private func fadeOut(_ show: Int) {
+        onVisible(false)
         NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; panel.animator().alphaValue = 0 }, completionHandler: { [weak self] in
             MainActor.assumeIsolated { if let self, self.shows == show { self.panel.orderOut(nil) } }
         })

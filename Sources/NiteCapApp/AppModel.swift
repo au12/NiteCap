@@ -32,7 +32,7 @@ final class AppModel: ObservableObject {
     private var updateTimer: Timer?
     private let host: EngineHost
     private let hotKeys = HotKeys()
-    private let overlay = Overlay()
+    let overlay = Overlay()
     private var observers: [NSObjectProtocol] = []
     private var saveSoon: DispatchWorkItem?
     private var started = false

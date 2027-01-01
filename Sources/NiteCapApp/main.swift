@@ -26,6 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item.button?.target = self
         item.button?.action = #selector(toggle)
         self.item = item
+        // As macOS does with its own icons for brightness and volume.
+        model.overlay.onVisible = { [weak self] visible in
+            guard let self else { return }
+            self.item?.button?.highlight(visible || self.popover.isShown)
+        }
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: menuView)
         if let i = CommandLine.arguments.firstIndex(of: "--shot") { shot(Array(CommandLine.arguments[(i + 1)...])) }
