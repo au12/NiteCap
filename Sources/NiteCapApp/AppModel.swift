@@ -50,10 +50,10 @@ final class AppModel: ObservableObject {
         var p = demo ? Preferences() : Preferences.load(from: Self.settingsFile)
         let port: BacklightPort
         if demo {
-            p.rung = .dim(5)
+            p.rung = .dim(6)
             p.hasRunBefore = true
             p.newsSeen = Preferences.latestNews
-            p.floorStep = 13
+            p.floorStep = Ladder.defaultFloorStep
             port = SimulatedKeyboard(clock: { ProcessInfo.processInfo.systemUptime }, level: 0.4)
         } else {
             let keyboard = MacKeyboard()

@@ -43,7 +43,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var checkForUpdates = true
     /// The version that started an update; the one that opens next says how it went.
     public var updatingFrom: String?
-    public static let latestNews = 1
+    public static let latestNews = 2
     public var tuning: [Tuner.Result]?
 
     public init() {}

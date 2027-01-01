@@ -46,8 +46,8 @@ struct NewsNote: View {
             HStack(spacing: 10) {
                 Image(nsImage: MenuIcon.image).resizable().frame(width: 36, height: 36).foregroundStyle(.primary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("NiteCap has a new face").fontWeight(.medium)
-                    Text("Look for it in the menu bar, where the moon was.").font(.caption).foregroundStyle(.secondary)
+                    Text("Steadier, with a new overlay").fontWeight(.medium)
+                    Text("Press F5 or F6: the level now shows where macOS shows brightness.").font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

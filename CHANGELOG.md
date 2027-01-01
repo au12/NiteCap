@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.3.0 — 2027-01-01
+
+Extra-dim levels should hold much steadier, holding the keys is reliable, and the overlay now looks like your macOS's own. This release comes from the first report from a real MacBook.
+
+### Added
+- **The menu bar icon lights up with the overlay.** As macOS does for brightness and volume.
+
+### Changed
+- **The overlay matches your macOS.** On macOS 27 it's a pill at the top right, on macOS 26 a panel with a title there, and on macOS 14 and 15 a square near the bottom. It still names the level: extra dim, macOS minimum or a percentage.
+- **Steadier extra-dim levels.** macOS cuts long fades short, so the light drifted about 12 times faster than NiteCap expected and slipped up to once every two seconds. NiteCap now works with the real speed and turns around before the light slips.
+- **"Freeze" is now "Hands off".** A true freeze turned out to be impossible. It lets the light drift the slow way and steps in when it slips.
+
+### Fixed
+- **Keys that stopped responding.** Pressing F5 before letting go of F6, or the other way around, stopped the key you were holding. Fast presses also no longer pile up, and macOS no longer slows NiteCap down in the background.
+- **Changes that took up to 40 seconds.** Going from one extra-dim level to a darker one could crawl, and NiteCap then blamed a bright room.
+- **Tune for this Mac stopped with "The light didn't settle".** Same cause.
+- **The light stayed on after the screen went to sleep.** Same cause.
+- **"macOS didn't accept the key change" when F5 and F6 worked.** NiteCap misread the answer from macOS. For the same reason, quitting didn't always put the two keys back.
+
 ## v0.2.1 — 2027-01-01
 
 NiteCap can now update itself. Install this version the usual way, and the ones after it take one click.
