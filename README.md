@@ -12,7 +12,8 @@
 - **Remembers.** Your level comes back after sleep, a restart or an update.
 - **Extra-dim levels.** Up to ten levels darker than the macOS minimum. [How that works](docs/how-it-works.md)
 - **Tunes itself to your Mac.** It measures three ways of holding a dim level and keeps the steadiest.
-- **Stays out of the way.** A menu bar icon. No account, no network, nothing collected.
+- **Updates in one click.** Settings tells you when there's a new version. [More](docs/features.md#updates)
+- **Stays out of the way.** A menu bar icon. No account, nothing collected. The only thing it does online is ask GitHub for the newest version, and you can turn that off.
 
 ## Install
 

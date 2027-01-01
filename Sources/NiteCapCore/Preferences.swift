@@ -39,6 +39,10 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var hasRunBefore = false
     /// The newest "what's new" note this person has closed.
     public var newsSeen = 0
+    /// Ask GitHub once a day whether there is a newer version.
+    public var checkForUpdates = true
+    /// The version that started an update; the one that opens next says how it went.
+    public var updatingFrom: String?
     public static let latestNews = 1
     public var tuning: [Tuner.Result]?
 
@@ -46,7 +50,7 @@ public struct Preferences: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case rung, lastLit, method, floorStep, rates, functionKeys, showOverlay, shortcuts, displacedMappings
-        case autoWasOn, debugUntil, hasRunBefore, newsSeen, tuning
+        case autoWasOn, debugUntil, hasRunBefore, newsSeen, tuning, checkForUpdates, updatingFrom
     }
 
     /// A missing or unreadable entry falls back to its default instead of losing the whole file.
@@ -59,7 +63,8 @@ public struct Preferences: Codable, Equatable, Sendable {
         functionKeys = get(.functionKeys, functionKeys); showOverlay = get(.showOverlay, showOverlay)
         shortcuts = get(.shortcuts, shortcuts); displacedMappings = get(.displacedMappings, displacedMappings)
         autoWasOn = get(.autoWasOn, autoWasOn); debugUntil = get(.debugUntil, Date?.none)
-        hasRunBefore = get(.hasRunBefore, hasRunBefore); newsSeen = get(.newsSeen, newsSeen); tuning = get(.tuning, [Tuner.Result]?.none)
+        hasRunBefore = get(.hasRunBefore, hasRunBefore); newsSeen = get(.newsSeen, newsSeen)
+        checkForUpdates = get(.checkForUpdates, checkForUpdates); updatingFrom = get(.updatingFrom, String?.none); tuning = get(.tuning, [Tuner.Result]?.none)
     }
 
     public static func load(from url: URL) -> Preferences {

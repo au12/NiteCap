@@ -25,6 +25,7 @@ public struct Facts: Sendable {
     public var startsAtLogin = false
     public var unavailableShortcuts: [String] = []
     public var settingsSaved = true
+    public var newerVersion: String?
     public var score: HoldScore?
     public var bridge = ""
     public init() {}
@@ -66,6 +67,7 @@ public enum Report {
         out.append(f.settingsSaved
             ? Check("Settings file", .good, "Saved.")
             : Check("Settings file", .bad, "Couldn't be written, so your level won't be remembered."))
+        if let v = f.newerVersion { out.append(Check("Version", .warning, "NiteCap \(v) is out. Update it in Settings.")) }
         return out
     }
 

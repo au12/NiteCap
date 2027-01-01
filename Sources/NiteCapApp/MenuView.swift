@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MenuView: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject var updater: Updater
     var openSettings: () -> Void
 
     var body: some View {
@@ -27,6 +28,7 @@ struct MenuView: View {
             Divider()
             HStack {
                 Button("Settings…", action: openSettings)
+                if let v = updater.available?.version { Button("Update to \(v)") { openSettings(); updater.install() } }
                 Spacer()
                 Button("Quit") { model.quit() }
             }.controlSize(.small)

@@ -11,6 +11,7 @@ Out of scope: display brightness, external keyboards' lights, colors and effects
 - Normal levels are left to macOS. NiteCap only holds the light itself below the macOS minimum.
 - No Liquid Glass: CI builds with the macOS 15 SDK on purpose.
 - The logo is a keycap in a nightcap with the Option symbol as its face: closed eyes, nose, crooked mouth. Flat colors. The menu bar has the face and cap alone, as a template image. `MenuIcon.swift` and `Resources/menu-icon.svg` hold the same shapes; change both.
+- One-click updates (`Updater.swift`): a new version has to be newer, signed by the running app's own team, and notarized, in that order of trust. Every release carries `NiteCap-X.Y.Z-mac.zip` for it. `scripts/test-update.sh` does a whole update in CI and checks that a fake is refused.
 - Not for the App Store: it needs CoreBrightness, which is private.
 
 ## Layout

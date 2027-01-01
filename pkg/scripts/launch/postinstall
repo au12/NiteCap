@@ -2,6 +2,8 @@
 # Last step: open NiteCap for the person at the screen.
 CONSOLE_USER=$(/usr/bin/stat -f %Su /dev/console)
 if [[ -n "$CONSOLE_USER" && "$CONSOLE_USER" != "root" && "$CONSOLE_USER" != "loginwindow" ]]; then
+  # Theirs, as if they had dragged it into Applications, so NiteCap can update itself without a password.
+  /usr/sbin/chown -R "$CONSOLE_USER" "/Applications/NiteCap.app"
   CONSOLE_UID=$(/usr/bin/id -u "$CONSOLE_USER")
   /bin/launchctl asuser "$CONSOLE_UID" /usr/bin/sudo -u "$CONSOLE_USER" /usr/bin/open "/Applications/NiteCap.app" >/dev/null 2>&1 || true
 fi

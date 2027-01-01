@@ -29,11 +29,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: menuView)
         if let i = CommandLine.arguments.firstIndex(of: "--shot") { shot(Array(CommandLine.arguments[(i + 1)...])) }
+        else if model.updateResult != nil { showSettings(.updates) }
         else if first || model.hasNews { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.toggle() } }
     }
 
     private var menuView: some View {
-        MenuView(openSettings: { [weak self] in self?.showSettings() }).environmentObject(model)
+        MenuView(openSettings: { [weak self] in self?.showSettings() }).environmentObject(model).environmentObject(model.updater)
     }
 
     @objc private func toggle() {
@@ -54,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         popover.performClose(nil)
         let window = settings ?? makeWindow()
         settings = window
-        window.contentViewController = NSHostingController(rootView: SettingsView(page: page).environmentObject(model))
+        window.contentViewController = NSHostingController(rootView: SettingsView(page: page).environmentObject(model).environmentObject(model.updater))
         window.title = "NiteCap"
         if !window.isVisible { window.center() }
         NSApp.activate(ignoringOtherApps: true)
@@ -72,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let name = arguments.first ?? "main"
         if arguments.contains("dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         if name == "news" { model.demoNews() }
+        if name == "updates" || name == "update" { model.updater.demo() }
         if ["menu", "news", "overlay", "icon"].contains(name) {
             let w = makeWindow()
             w.contentViewController = name == "menu" ? NSHostingController(rootView: AnyView(menuView))

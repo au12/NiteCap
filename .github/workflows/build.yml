@@ -75,6 +75,8 @@ jobs:
         run: |
           scripts/apple-sign.sh app build/NiteCap.app
           scripts/apple-sign.sh notarize build/NiteCap.app
+          mkdir -p dist
+          ditto -c -k --keepParent build/NiteCap.app "dist/NiteCap-$VERSION-mac.zip"
       - name: Installer
         run: |
           scripts/make_pkg.sh
@@ -111,6 +113,9 @@ jobs:
           tail -3 "$HOME/Library/Logs/NiteCap/trace.log"
           test -f "$HOME/Library/Application Support/NiteCap/settings.json"
           ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i nitecap && exit 1 || true
+      - name: Update an older NiteCap with one click, and refuse a fake
+        if: runner.arch == 'ARM64' && env.SIGNED == '1'
+        run: scripts/test-update.sh
       - name: Screenshots
         if: runner.arch == 'ARM64'
         continue-on-error: true
@@ -124,13 +129,15 @@ jobs:
             screencapture -x -o -l "$(cat /tmp/nitecap-window)" "out/$1-${2:-light}.png"
             pkill -x NiteCap; sleep 1
           }
-          for page in menu main keys dimming help overlay icon news; do shoot $page; done
+          for page in menu main keys dimming help overlay icon news updates about; do shoot $page; done
           shoot menu dark; shoot news dark; shoot icon dark; shoot main dark
           ls -la out
       - uses: actions/upload-artifact@v4
         with:
           name: NiteCap-mac
-          path: dist/NiteCap.pkg
+          path: |
+            dist/NiteCap.pkg
+            dist/NiteCap-*-mac.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
@@ -157,8 +164,9 @@ jobs:
           V: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          [ -f dist-release/NiteCap.pkg ] || { echo "::error::Missing NiteCap.pkg"; exit 1; }
+          zip="dist-release/NiteCap-$V-mac.zip"
+          for f in dist-release/NiteCap.pkg "$zip"; do [ -f "$f" ] || { echo "::error::Missing $f"; exit 1; }; done
           awk -v h="## v$V " 'index($0, h) == 1 { on = 1; next } on && /^## v/ { exit } on' CHANGELOG.md > notes.md
           [ -s notes.md ] || { echo "::error::Empty changelog section for v$V"; exit 1; }
-          gh release create "v$V" dist-release/NiteCap.pkg --target "$GITHUB_SHA" --title "v$V" --notes-file notes.md
+          gh release create "v$V" dist-release/NiteCap.pkg "$zip" --target "$GITHUB_SHA" --title "v$V" --notes-file notes.md
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$V" --jq '.tag_name, (.assets[].name)'

@@ -4,7 +4,6 @@
 
 - Ship the steadiest hold method as the default, from real tuning results
 - A different level by time of day, or with Focus
-- Update from inside the app
 - Shortcuts actions
 
 ## Deferred

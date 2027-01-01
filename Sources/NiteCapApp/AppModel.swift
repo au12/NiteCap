@@ -26,6 +26,10 @@ final class AppModel: ObservableObject {
 
     let demo: Bool
     let trace: Trace
+    let updater: Updater
+    /// How the last update went, for the first look after it.
+    @Published private(set) var updateResult: String?
+    private var updateTimer: Timer?
     private let host: EngineHost
     private let hotKeys = HotKeys()
     private let overlay = Overlay()
@@ -61,6 +65,8 @@ final class AppModel: ObservableObject {
         }
         preferences = p
         trace.isDebug = p.debugOn
+        let trace = self.trace
+        updater = Updater { trace.add($0, $1) }
         host = EngineHost(port: port, preferences: p, trace: trace)
         state = host.current
     }
@@ -94,7 +100,30 @@ final class AppModel: ObservableObject {
         }
         observePower()
         host.start()
+        if !demo { startUpdates() }
     }
+
+    private func startUpdates() {
+        if let from = preferences.updatingFrom {
+            preferences.updatingFrom = nil
+            save()
+            updateResult = from == BuildInfo.version ? "The update wasn't installed. You still have version \(from)." : "Updated to version \(BuildInfo.version)."
+            trace.add(from == BuildInfo.version ? "error" : "update", updateResult ?? "")
+        }
+        updater.beforeQuit = { [weak self] in
+            self?.preferences.updatingFrom = BuildInfo.version
+            self?.save()
+        }
+        if CommandLine.arguments.contains("--update") { updater.check(thenInstall: true); return }
+        let daily: @MainActor () -> Void = { [weak self] in
+            guard let self, self.preferences.checkForUpdates, self.updater.available == nil else { return }
+            self.updater.check(quietly: true)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { MainActor.assumeIsolated { daily() } }
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 86400, repeats: true) { _ in MainActor.assumeIsolated { daily() } }
+    }
+
+    func setCheckForUpdates(_ on: Bool) { preferences.checkForUpdates = on; save(); say("Saved") }
 
     private func observePower() {
         let center = NSWorkspace.shared.notificationCenter
@@ -297,6 +326,7 @@ final class AppModel: ObservableObject {
         f.startsAtLogin = startsAtLogin
         f.unavailableShortcuts = refusedShortcuts
         f.settingsSaved = settingsSaved
+        f.newerVersion = updater.available?.version
         return f
     }
 

@@ -339,6 +339,39 @@ final class StorageTests: XCTestCase {
     }
 }
 
+final class UpdateTests: XCTestCase {
+    func testNewer() {
+        for (a, b) in [("0.2.1", "0.2.0"), ("0.10.0", "0.9.3"), ("1.0", "0.9.9"), ("1.0.1", "1.0")] {
+            XCTAssertTrue(Release.isNewer(a, than: b)); XCTAssertFalse(Release.isNewer(b, than: a))
+        }
+        for (a, b) in [("1.0", "1.0.0"), ("nonsense", "0.1.0"), ("1.0", "dev"), ("", "0.1.0")] { XCTAssertFalse(Release.isNewer(a, than: b)) }
+    }
+    func testReadsGitHubsAnswer() throws {
+        let r = try Release(json: Data(#"{"tag_name":"v0.3.0","assets":[{"name":"NiteCap.pkg","browser_download_url":"https://e.test/p"},{"name":"NiteCap-0.3.0-mac.zip","browser_download_url":"https://e.test/z"}]}"#.utf8))
+        XCTAssertEqual(r, Release(version: "0.3.0", zip: URL(string: "https://e.test/z")))
+        XCTAssertNil(try Release(json: Data(#"{"tag_name":"v0.3.0","assets":[]}"#.utf8)).zip)
+        XCTAssertThrowsError(try Release(json: Data("<html>".utf8)))
+    }
+    func testSwapReplacesOrLeavesTheOldOne() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("it's a \(UUID().uuidString)")
+        let target = root.appendingPathComponent("Apps/NiteCap.app"), new = root.appendingPathComponent("work/new/NiteCap.app"), work = root.appendingPathComponent("work")
+        try fm.createDirectory(at: target, withIntermediateDirectories: true); try fm.createDirectory(at: new, withIntermediateDirectories: true)
+        try "old".write(to: target.appendingPathComponent("v"), atomically: true, encoding: .utf8)
+        try "new".write(to: new.appendingPathComponent("v"), atomically: true, encoding: .utf8)
+        let script = work.appendingPathComponent("swap.sh")
+        try UpdateScripts.swap.write(to: script, atomically: true, encoding: .utf8)
+        func swap() throws -> Int32 {
+            let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = [script.path, new.path, target.path, work.path]; try p.run(); p.waitUntilExit(); return p.terminationStatus
+        }
+        XCTAssertEqual(try swap(), 0)
+        XCTAssertEqual(try String(contentsOf: target.appendingPathComponent("v"), encoding: .utf8), "new")
+        XCTAssertNotEqual(try swap(), 0)      // nothing to install any more
+        XCTAssertEqual(try String(contentsOf: target.appendingPathComponent("v"), encoding: .utf8), "new")
+    }
+}
+
 final class SpellingTests: XCTestCase {
     func testUSEnglish() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

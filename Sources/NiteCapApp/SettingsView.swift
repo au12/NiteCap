@@ -1,10 +1,11 @@
 import NiteCapCore
 import SwiftUI
 
-enum SettingsPage: String, Hashable { case main, keys, dimming, help, about }
+enum SettingsPage: String, Hashable { case main, keys, dimming, updates, help, about }
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject var updater: Updater
     @State var page: SettingsPage = .main
 
     var body: some View {
@@ -17,6 +18,7 @@ struct SettingsView: View {
                 case .main: main
                 case .keys: KeysPage()
                 case .dimming: DimmingPage()
+                case .updates: UpdatesPage()
                 case .help: HelpPage()
                 case .about: AboutPage()
                 }
@@ -37,6 +39,16 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var main: some View {
+        if let v = updater.available?.version {
+            HStack {
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.accentColor)
+                Text("NiteCap \(v) is ready")
+                Spacer()
+                Button("Update") { page = .updates; updater.install() }.buttonStyle(.borderedProminent).controlSize(.small)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.12)))
+        }
         if case .failed(let why) = model.state.status { Notice(text: why, color: .red) { page = .help } }
         if model.preferences.functionKeys, !model.functionKeysWorking {
             Notice(text: "F5 and F6 aren't working yet", color: .orange) { page = .keys }
@@ -68,12 +80,18 @@ struct SettingsView: View {
                       on: Binding(get: { model.preferences.showOverlay }, set: { model.setOverlay($0) }))
         }
         Card("Help") {
+            LinkRow(icon: "arrow.triangle.2.circlepath", title: "Updates", status: updatesStatus, dot: updater.available == nil ? nil : .orange) { page = .updates }
+            Line()
             LinkRow(icon: "stethoscope", title: "Help and support", status: model.preferences.debugOn ? "Debug mode is on" : "Check everything, make a report", dot: nil) { page = .help }
             Line()
             LinkRow(icon: "info.circle", title: "About", status: "Version \(BuildInfo.version)", dot: nil) { page = .about }
         }
     }
 
+    private var updatesStatus: String {
+        if let v = updater.available?.version { return "Version \(v) is ready" }
+        return updater.phase == .upToDate ? "Up to date" : model.preferences.checkForUpdates ? "Checks once a day" : "Checks only when you ask"
+    }
     private var keysStatus: String {
         let custom = model.preferences.shortcuts.count
         let base = model.preferences.functionKeys ? "F5 dimmer, F6 brighter" : "F5 and F6 left alone"
@@ -197,6 +215,60 @@ struct DimmingPage: View {
     }
 }
 
+struct UpdatesPage: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var updater: Updater
+    var body: some View {
+        PageTitle("Updates", "One click downloads the new version, installs it and opens NiteCap again. Your level and settings stay.")
+        StateCard(color: color, title: title, text: text)
+        switch updater.phase {
+        case .downloading(_, let p): ProgressView(value: p)
+        case .checking, .installing: ProgressView().progressViewStyle(.linear)
+        case .available(let r):
+            HStack {
+                Button("Update to \(r.version)") { updater.install() }.buttonStyle(.borderedProminent).controlSize(.large)
+                Link("What's new", destination: Updater.page)
+            }
+        case .failed:
+            HStack { Button("Try again") { updater.check() }; Link("Download it from GitHub", destination: Updater.page) }
+        case .idle, .upToDate: Button("Check for updates") { updater.check() }
+        }
+        Card("") {
+            SwitchRow(icon: "calendar", title: "Check once a day", status: "Only tells you; you choose when to update",
+                      on: Binding(get: { model.preferences.checkForUpdates }, set: { model.setCheckForUpdates($0) }))
+        }
+        InfoNote("A check asks GitHub for the newest version number and sends nothing about you or your Mac beyond what any web request does. An update is installed only if it's signed by the same developer as this copy and notarized by Apple. If anything goes wrong, the version you have stays. You may be asked for your password if somebody else installed NiteCap.")
+    }
+
+    private var color: Color {
+        switch updater.phase {
+        case .failed: return .red
+        case .available: return .orange
+        case .upToDate: return .green
+        default: return model.updateResult?.hasPrefix("Updated") == true ? .green : .gray
+        }
+    }
+    private var title: String {
+        switch updater.phase {
+        case .idle: return model.updateResult ?? "Version \(BuildInfo.version)"
+        case .checking: return "Checking…"
+        case .upToDate: return "You have the newest version"
+        case .available(let r): return "NiteCap \(r.version) is ready"
+        case .downloading(let v, _): return "Downloading \(v)"
+        case .installing(let v): return "Installing \(v)"
+        case .failed: return "That didn't work"
+        }
+    }
+    private var text: String {
+        switch updater.phase {
+        case .failed(let why): return why
+        case .downloading, .installing: return "NiteCap closes and opens again by itself."
+        case .idle where model.updateResult == nil: return "Not checked since NiteCap opened."
+        default: return "You have version \(BuildInfo.version)."
+        }
+    }
+}
+
 struct HelpPage: View {
     @EnvironmentObject var model: AppModel
     @State private var checks: [Check]?
@@ -246,7 +318,6 @@ struct AboutPage: View {
             Line()
             HStack { Text("License"); Spacer(); Text("MIT").foregroundStyle(.secondary) }.padding(12)
         }
-        Link("Check for a newer version", destination: BuildInfo.repo.appendingPathComponent("releases/latest"))
         Link("Source code", destination: BuildInfo.repo)
     }
 }
