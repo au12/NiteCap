@@ -4,7 +4,7 @@
 
 <p align="center"><img src="docs/screenshots/desktop-menu-dark.png" width="330" alt="NiteCap's menu: a brightness slider with a stretch for the extra-dim levels"></p>
 
-> **New, and early.** The extra-dim levels have been tested on a simulated keyboard, not yet on real MacBooks. If yours flickers, run [Tune](docs/features.md#tune-for-this-mac) and [send a report](docs/troubleshooting.md).
+> **New, and early.** If yours flickers, run [Tune](docs/features.md#tune-for-this-mac) and [send a report](docs/troubleshooting.md).
 
 ## What it does
 
