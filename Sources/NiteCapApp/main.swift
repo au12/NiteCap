@@ -96,8 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else if name != "overlay" {
             showSettings(SettingsPage(rawValue: name) ?? .main)
         }
-        let overlay = name == "overlay" ? model.demoOverlay() : nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            let overlay = name == "overlay" ? self.model.demoOverlay() : nil
             try? "\(overlay ?? self.settings?.windowNumber ?? 0)".write(toFile: "/tmp/nitecap-window", atomically: true, encoding: .utf8)
         }
     }

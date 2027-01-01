@@ -138,11 +138,11 @@ struct OverlayView: View {
     @ViewBuilder private var content: some View {
         switch style {
         case .pill:
-            // The bar is where macOS has it, in the middle; the wording goes above it.
+            // Sizes and sides as macOS has them; the wording and the bar together are in the middle.
             ZStack(alignment: .topLeading) {
                 Image(systemName: "light.max").font(.system(size: 21, weight: .medium)).frame(width: 28, height: 28).offset(x: 21, y: 18.5)
-                Text(level.name).font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).offset(x: 62, y: 11)
-                SegmentedBar(fraction: level.fraction, gap: 1).clipShape(Capsule()).frame(width: 214, height: 4).offset(x: 62, y: 31)
+                Text(level.name).font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).offset(x: 62, y: 17.5)
+                SegmentedBar(fraction: level.fraction, gap: 1).clipShape(Capsule()).frame(width: 214, height: 4).offset(x: 62, y: 40)
             }
             .frame(width: style.size.width, height: style.size.height, alignment: .topLeading)
         case .titled:
