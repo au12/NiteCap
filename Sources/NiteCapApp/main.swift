@@ -1,0 +1,107 @@
+import AppKit
+import KeyboardBridge
+import NiteCapCore
+import SwiftUI
+
+// `NiteCap --check` prints whether this macOS still has what NiteCap needs, then ends. CI runs it.
+if CommandLine.arguments.contains("--check") {
+    let missing = NCKeyboard.missingCalls()
+    print(NCKeyboard().hardwareSummary(), terminator: "")
+    print("key changes readable: \(KeyRemapper.current() != nil)")
+    exit(missing.isEmpty ? 0 : 1)
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private var item: NSStatusItem?
+    private let popover = NSPopover()
+    private var settings: NSWindow?
+    private let model = AppModel.shared
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let first = !model.preferences.hasRunBefore
+        model.start()
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let image = NSImage(systemSymbolName: "moon.zzz", accessibilityDescription: "NiteCap")
+        image?.isTemplate = true
+        item.button?.image = image
+        item.button?.target = self
+        item.button?.action = #selector(toggle)
+        self.item = item
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: menuView)
+        if let i = CommandLine.arguments.firstIndex(of: "--shot") { shot(Array(CommandLine.arguments[(i + 1)...])) }
+        else if first { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.toggle() } }
+    }
+
+    private var menuView: some View {
+        MenuView(openSettings: { [weak self] in self?.showSettings() }).environmentObject(model)
+    }
+
+    @objc private func toggle() {
+        guard let button = item?.button else { return }
+        if popover.isShown { popover.performClose(nil); return }
+        NSApp.activate(ignoringOtherApps: true)
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    /// Opening NiteCap again, from Finder or Spotlight, shows the settings: the menu bar icon may be hidden behind a notch.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSettings()
+        return false
+    }
+
+    func showSettings(_ page: SettingsPage = .main) {
+        popover.performClose(nil)
+        let window = settings ?? makeWindow()
+        settings = window
+        window.contentViewController = NSHostingController(rootView: SettingsView(page: page).environmentObject(model))
+        window.title = "NiteCap"
+        if !window.isVisible { window.center() }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func makeWindow() -> NSWindow {
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 560), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        return w
+    }
+
+    /// Demo windows for the README's pictures: writes the window's number for `screencapture -l`.
+    private func shot(_ arguments: [String]) {
+        let name = arguments.first ?? "main"
+        if arguments.contains("dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        if name == "menu" || name == "overlay" {
+            let w = makeWindow()
+            w.contentViewController = name == "menu" ? NSHostingController(rootView: AnyView(menuView))
+                : NSHostingController(rootView: AnyView(OverlayView(fraction: 0.15, name: "Extra dim 4 of 10", lit: true).padding(24)))
+            w.title = "NiteCap"
+            w.center()
+            settings = w
+            NSApp.activate(ignoringOtherApps: true)
+            w.makeKeyAndOrderFront(nil)
+        } else {
+            showSettings(SettingsPage(rawValue: name) ?? .main)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            try? "\(self.settings?.windowNumber ?? 0)".write(toFile: "/tmp/nitecap-window", atomically: true, encoding: .utf8)
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { model.willQuit() }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
+// Ended by a shutdown or the installer: put the keys back first.
+signal(SIGTERM, SIG_IGN)
+let terminated = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+terminated.setEventHandler { NSApp.terminate(nil) }
+terminated.resume()
+
+let app = NSApplication.shared
+let delegate = MainActor.assumeIsolated { AppDelegate() }
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

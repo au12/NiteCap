@@ -1,0 +1,33 @@
+# NiteCap: rules for this repo
+
+**One goal:** the keyboard backlight does what you last told it, with one key press, down to levels macOS won't go to.
+
+Out of scope: display brightness, external keyboards' lights, colors and effects, Intel Macs.
+
+## Settled
+
+- The level is saved as what it is (`Rung`), not as a slider position, and written at once. It comes back at launch, login, wake and after any error.
+- F5 and F6 work by turning their media keys into F18 and F19 with `hidutil`, on the built-in keyboard only, then registering those as Carbon hot keys. That needs no Accessibility permission. Other key changes are kept; quitting puts everything back.
+- Normal levels are left to macOS. NiteCap only holds the light itself below the macOS minimum.
+- No Liquid Glass: CI builds with the macOS 15 SDK on purpose.
+- Not for the App Store: it needs CoreBrightness, which is private.
+
+## Layout
+
+- `Sources/NiteCapCore`: Foundation only. Engine, holding, tuning, settings, report. `swift test` runs it on Linux against `SimulatedKeyboard`.
+- `Sources/KeyboardBridge`: the only place that touches CoreBrightness and the I/O Registry. Every private call is checked before use.
+- `Sources/NiteCapApp`: the Mac app. Only CI compiles it. `--demo` runs it on a made-up keyboard, `--check` says whether macOS still has the calls it needs.
+
+## Rules
+
+- The engine has no clock and no threads; time is passed in. Keep it that way, or the tests mean nothing.
+- Anything that can be refused (every `set`) is checked and retried. Never swallow an error.
+- What a real keyboard does is known only from a report. When one disagrees with `SimulatedKeyboard`, teach the simulator first, then fix the engine.
+
+## Releasing
+
+Bump `VERSION` and add the `## vX.Y.Z — date` section to `CHANGELOG.md` in one commit on `main`. CI makes the tag and the release.
+
+## Open, Adam's call
+
+- Which hold method should be the default, once there are tuning results from real MacBooks.

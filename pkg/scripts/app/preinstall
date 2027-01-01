@@ -1,0 +1,6 @@
+#!/bin/bash
+# Quit a running NiteCap so the new one replaces it cleanly. It puts F5 and F6 back as it goes.
+/usr/bin/pkill -x NiteCap 2>/dev/null || exit 0
+for _ in 1 2 3 4 5 6 7 8 9 10; do /usr/bin/pgrep -x NiteCap >/dev/null || exit 0; /bin/sleep 0.5; done
+/usr/bin/pkill -9 -x NiteCap 2>/dev/null || true
+exit 0
