@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.0 — 2027-01-01
+
+NiteCap has a new face, as its app icon and in the menu bar.
+
+### Changed
+- **New app icon.** A key in a nightcap, with the Option symbol as its sleeping face.
+- **New menu bar icon.** The same face and cap take the place of the moon. It turns black or white to match your menu bar.
+
+### Added
+- **A note after an update.** The menu shows it once when something you'd look for has changed, like this icon.
+
 ## v0.1.0 — 2027-01-01
 
 The first version of NiteCap. Normal levels, keys and memory are ready to use. The extra-dim levels work on a simulated keyboard and now need trying on real MacBooks.
