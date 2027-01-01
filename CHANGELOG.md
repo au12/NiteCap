@@ -1,0 +1,12 @@
+# Changelog
+
+## v0.1.0 — 2027-01-01
+
+The first version of NiteCap. Normal levels, keys and memory are ready to use. The extra-dim levels work on a simulated keyboard and now need trying on real MacBooks.
+
+### Added
+- **F5 and F6 control the keyboard light again.** One press for one level, hold to keep going, ⇧F5 for off and on. You can add your own shortcuts too.
+- **Your level comes back.** After sleep, a restart, or quitting and opening NiteCap. If the keyboard isn't ready right after waking, NiteCap tries again until it is.
+- **Up to ten extra-dim levels.** All darker than the lowest level macOS offers.
+- **Tune for this Mac.** Measures three ways of holding a dim level and keeps the one that slips least.
+- **Check everything, and a one-file report.** They say what's wrong in plain words and leave personal details out.
