@@ -12,6 +12,7 @@ Out of scope: display brightness, external keyboards' lights, colors and effects
 - No Liquid Glass: CI builds with the macOS 15 SDK on purpose.
 - The logo is a keycap in a nightcap with the Option symbol as its face: closed eyes, nose, crooked mouth. Flat colors. The menu bar has the face and cap alone, as a template image. `MenuIcon.swift` and `Resources/menu-icon.svg` hold the same shapes; change both.
 - One-click updates (`Updater.swift`): a new version has to be newer, signed by the running app's own team, and notarized, in that order of trust. Every release carries `NiteCap-X.Y.Z-mac.zip` for it. `scripts/test-update.sh` does a whole update in CI and checks that a fake is refused.
+- The overlay sits where macOS 26 and later show brightness, in the same shape, but frosted instead of Liquid Glass.
 - Not for the App Store: it needs CoreBrightness, which is private.
 
 ## Layout
@@ -19,6 +20,16 @@ Out of scope: display brightness, external keyboards' lights, colors and effects
 - `Sources/NiteCapCore`: Foundation only. Engine, holding, tuning, settings, report. `swift test` runs it on Linux against `SimulatedKeyboard`.
 - `Sources/KeyboardBridge`: the only place that touches CoreBrightness and the I/O Registry. Every private call is checked before use.
 - `Sources/NiteCapApp`: the Mac app. Only CI compiles it. `--demo` runs it on a made-up keyboard, `--check` says whether macOS still has the calls it needs.
+
+## What real hardware does
+
+From a report by a Mac16,1 on macOS 27.2.1. `SimulatedKeyboard` does all of it.
+
+- The macOS minimum (0.022) is step 58 of 960; the light moves in a straight line between steps.
+- A fade's length is kept in 16 bits of milliseconds (500,000 acts as 41,248). Never ask for more than 65,535.
+- A fade to the value last sent is ignored. `BacklightEngine.send` turns around first.
+- "Suppressed" is also true whenever the light was sent to 0, so it means a bright room only when the light is out.
+- The built-in keyboard is several HID services, and `hidutil` prints a list for each.
 
 ## Rules
 

@@ -17,6 +17,8 @@ enum KeyRemapper {
         return p.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
     }
 
+    /// What `hidutil` prints, for the report when something is wrong.
+    static func raw() -> String { hidutil(["--get", "UserKeyMapping"]) ?? "hidutil didn't answer" }
     static func current() -> [KeyMapping]? { hidutil(["--get", "UserKeyMapping"]).flatMap(KeyMap.parse) }
 
     private static func set(_ mappings: [KeyMapping]) -> Bool { hidutil(["--set", KeyMap.json(mappings)]) != nil }
@@ -45,6 +47,7 @@ final class HotKeys {
     private var actions: [UInt32: ShortcutAction] = [:]
     private var handler: EventHandlerRef?
     private var repeater: Timer?
+    private var held = HeldKey()
     private var nextID: UInt32 = 1
     var onAction: (ShortcutAction) -> Void = { _ in }
 
@@ -65,9 +68,13 @@ final class HotKeys {
     }
 
     private func handle(_ id: UInt32, pressed: Bool) {
-        repeater?.invalidate()
-        repeater = nil
-        guard pressed, let action = actions[id] else { return }
+        guard pressed else {
+            if held.release(id) { stopRepeating() }
+            return
+        }
+        guard let action = actions[id] else { return }
+        stopRepeating()
+        held.press(id)
         onAction(action)
         guard action != .toggle else { return }
         // Held down, it keeps going, like the old keys.
@@ -76,6 +83,11 @@ final class HotKeys {
         }
         RunLoop.main.add(first, forMode: .common)
         repeater = first
+    }
+
+    private func stopRepeating() {
+        repeater?.invalidate()
+        repeater = nil
     }
 
     private func startRepeating(_ action: ShortcutAction) {
@@ -88,7 +100,7 @@ final class HotKeys {
 
     /// Replaces every shortcut. Returns the labels macOS refused, usually because another app has them.
     func register(functionKeys: Bool, custom: [ShortcutAction: Shortcut]) -> [String] {
-        repeater?.invalidate()
+        stopRepeating()
         for ref in refs.values { UnregisterEventHotKey(ref) }
         refs = [:]; actions = [:]
         var refused: [String] = []

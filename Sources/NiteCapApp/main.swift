@@ -74,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if arguments.contains("dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         if name == "news" { model.demoNews() }
         if name == "updates" || name == "update" { model.updater.demo() }
-        if ["menu", "news", "overlay", "icon"].contains(name) {
+        if ["menu", "news", "icon"].contains(name) {
             let w = makeWindow()
             w.contentViewController = name == "menu" ? NSHostingController(rootView: AnyView(menuView))
                 : name == "news" ? NSHostingController(rootView: AnyView(menuView))
@@ -82,17 +82,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     Image(nsImage: MenuIcon.image)
                     Image(nsImage: MenuIcon.image).resizable().frame(width: 144, height: 144)
                 }.padding(24)))
-                : NSHostingController(rootView: AnyView(OverlayView(fraction: 0.15, name: "Extra dim 4 of 10", lit: true).padding(24)))
+                : NSHostingController(rootView: AnyView(EmptyView()))
             w.title = "NiteCap"
             w.center()
             settings = w
             NSApp.activate(ignoringOtherApps: true)
             w.makeKeyAndOrderFront(nil)
-        } else {
+        } else if name != "overlay" {
             showSettings(SettingsPage(rawValue: name) ?? .main)
         }
+        let overlay = name == "overlay" ? model.demoOverlay() : nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            try? "\(self.settings?.windowNumber ?? 0)".write(toFile: "/tmp/nitecap-window", atomically: true, encoding: .utf8)
+            try? "\(overlay ?? self.settings?.windowNumber ?? 0)".write(toFile: "/tmp/nitecap-window", atomically: true, encoding: .utf8)
         }
     }
 

@@ -2,9 +2,9 @@ import Foundation
 
 /// How a level under the macOS minimum is held.
 public enum HoldMethod: String, Codable, CaseIterable, Sendable {
-    /// Follows the hardware step, learns how fast it drifts, and turns around before it slips.
+    /// Works out where the light is inside its step and turns around before it slips out.
     case steady
-    /// Starts a fade so long that it hardly moves, then leaves it alone unless the step slips.
+    /// Lets the light drift the slow way and only steps in when it slips. Fewer commands, more slips.
     case freeze
     /// Turns around on a fixed beat, whatever the hardware says. Kept to compare against.
     case timed
@@ -12,7 +12,7 @@ public enum HoldMethod: String, Codable, CaseIterable, Sendable {
     public var title: String {
         switch self {
         case .steady: return "Steady"
-        case .freeze: return "Freeze"
+        case .freeze: return "Hands off"
         case .timed: return "Timed"
         }
     }
@@ -25,13 +25,16 @@ public struct Fade: Equatable, Sendable {
     public var direction: Direction
     public var milliseconds: Int
     public init(_ direction: Direction, _ milliseconds: Int) { self.direction = direction; self.milliseconds = milliseconds }
+
+    /// macOS keeps a fade's length in 16 bits: 500,000 ms came out as 41,248 on a real MacBook. This is the longest there is.
+    public static let longest = 65_535
 }
 
-/// Drift in hardware steps per second during a slow fade, as measured on this Mac.
+/// How much faster or slower the light drifts on this Mac than a straight fade would: 1 is exactly as expected.
 public struct DriftRates: Codable, Equatable, Sendable {
-    public var down: Double?
-    public var up: Double?
-    public init(down: Double? = nil, up: Double? = nil) { self.down = down; self.up = up }
+    public var down: Double
+    public var up: Double
+    public init(down: Double = 1, up: Double = 1) { self.down = down; self.up = up }
 }
 
 /// What a hold achieved. Lower `slips` is steadier.
@@ -47,15 +50,14 @@ public struct HoldScore: Equatable, Sendable {
 
 /// Keeps the backlight on one hardware step between two levels macOS would allow.
 ///
-/// A fade between the macOS minimum and off passes through every step in between, so a slow enough
-/// fade sits on the wanted step for a while. This decides when to turn that fade around. It has no
-/// clock and no hardware of its own: `tick` takes the time and the step and answers with a fade.
+/// A fade is a straight line from where the light is to where it's sent, so its speed is known: the distance over
+/// the time. That says where the light sits inside its step, and when to turn around. Each slip corrects the
+/// estimate. This has no clock and no hardware of its own: `tick` takes the time and the step and answers with a fade.
 public struct HoldController {
-    public static let slowFade = 500_000
-    public static let nudgeFade = 20_000
-    public static let quickFade = 2_000
-    public static let frozenFade = 100_000_000
     static let timedLeg = 2.0
+    /// From asking for a fade to seeing the light follow it.
+    static let latency = 0.03
+    static let margin = 0.22
 
     public let target: Int
     public let floorStep: Int
@@ -64,14 +66,18 @@ public struct HoldController {
     public private(set) var score = HoldScore()
 
     /// Where the light sits inside the step: 0 at its lower edge, 1 at its upper edge. Nil when unknown.
-    private var position: Double?
+    private(set) var position: Double?
+    /// How far it has moved, by estimate, since an edge last told us where it is.
+    private var travelled = 0.0
     private var fade: Fade?
+    private var previous: Fade?
+    private var straight = 0.0
+    private var previousStraight = 0.0
     private var fadeStarted = 0.0
-    private var positionAtFade: Double?
     private var lastTick: Double?
     private var lastStep: Int?
-    private var centerUntil: Double?
-    private var slippedAt = 0.0
+    private var slippedAt: Double?
+    private var hurrying = false
 
     public init(target: Int, floorStep: Int, method: HoldMethod, rates: DriftRates = .init()) {
         self.target = target
@@ -80,116 +86,118 @@ public struct HoldController {
         self.rates = rates
     }
 
-    /// The last fade sent was refused, so send it again on the next tick.
-    public mutating func commandFailed() { fade = nil }
+    /// Steps per second now, going down negative, with what was learned about slow drift. A quick fade does what it's told.
+    private func speed(_ fade: Fade?, _ straight: Double) -> Double {
+        guard let fade else { return 0 }
+        return fade.milliseconds < Fade.longest ? straight : straight * (fade.direction == .down ? rates.down : rates.up)
+    }
+
+    /// A fade's own speed: from where the light is to its end, over its time.
+    private func straightSpeed(_ fade: Fade, from step: Int) -> Double {
+        let here = step == target ? Double(target) - 0.5 + (position ?? 0.5) : Double(step) + (step > target ? -0.5 : 0.5)
+        return ((fade.direction == .down ? 0 : Double(floorStep)) - here) / (Double(fade.milliseconds) / 1000)
+    }
+
+    /// The fade that covers this many steps a second.
+    private func fade(_ direction: Direction, stepsPerSecond: Double, from step: Int) -> Fade {
+        let distance = Double(max(direction == .down ? step : floorStep - step, 1))
+        return Fade(direction, min(max(Int(distance / stepsPerSecond * 1000), 350), Fade.longest))
+    }
 
     public mutating func tick(now: Double, step: Int) -> Fade? {
-        let dt = lastTick.map { max(0, now - $0) } ?? 0
+        let from = lastTick ?? now
         defer { lastTick = now; lastStep = step }
-        score.seconds += dt
-        if (lastStep ?? step) == target { score.onTarget += dt }
-        if let lastStep, lastStep == target, step != target { score.slips += 1 }
-        if let p = position, let fade, let rate = rate(fade) {
-            position = min(max(p + (fade.direction == .up ? rate : -rate) * dt, 0), 1)
+        score.seconds += now - from
+        if (lastStep ?? step) == target { score.onTarget += now - from }
+        if let p = position {
+            // The old fade runs on for a moment after a new one is sent.
+            let turn = min(max(fadeStarted + Self.latency, from), now)
+            let move = speed(previous, previousStraight) * (turn - from) + speed(fade, straight) * (now - turn)
+            position = p + move
+            travelled += abs(speed(previous, previousStraight)) * (turn - from) + abs(speed(fade, straight)) * (now - turn)
         }
-        let next = method == .timed ? timed(now, step) : tracked(now, step)
+        if step != target, lastStep == target {
+            score.slips += 1
+            slippedAt = now
+            if fade?.milliseconds == Fade.longest { learn(low: step < target) }
+            position = nil
+            travelled = 0
+        }
+        let next: Fade
+        if step != target { next = comeBack(now, step) }
+        else {
+            if let lastStep, lastStep != target { position = lastStep > target ? 1 : 0; travelled = 0 }
+            slippedAt = nil
+            // Still on the step, so the estimate can't be past its edges.
+            if let p = position { position = min(max(p, 0), 1) }
+            next = stay(now)
+        }
         guard next != fade else { return nil }
+        previous = fade
+        previousStraight = straight
+        straight = straightSpeed(next, from: step)
         fade = next
         fadeStarted = now
-        positionAtFade = position
         score.commands += 1
         return next
     }
 
-    /// Seconds until the next look at the hardware.
-    public var pollInterval: Double {
-        if lastStep != target || centerUntil != nil { return 0.01 }
-        if method == .timed { return 0.05 }
-        if let p = position, let fade, let rate = rate(fade), rate > 0, fade.milliseconds != Self.frozenFade {
-            let left = (fade.direction == .up ? 1 - p : p) / rate
-            return min(max(left / 20, 0.02), 0.2)
-        }
-        return 0.05
+    /// A slip shows where the light really was. Spread the error over the way since the last time that was known.
+    private mutating func learn(low: Bool) {
+        guard let p = position, travelled > 0.05 else { return }
+        let error = (low ? 0 : 1) - p
+        // Never learn nothing: it did slip.
+        let size = min(max(abs(error) / max(travelled, 0.5) * 0.7, 0.02), 0.25)
+        let change = low ? -size : size
+        rates.down = min(max(rates.down * (1 - change), 0.4), 2.5)
+        rates.up = min(max(rates.up * (1 + change), 0.4), 2.5)
     }
 
-    private func rate(_ fade: Fade) -> Double? {
-        let slow = fade.direction == .up ? rates.up : rates.down
-        return slow.map { $0 * Double(Self.slowFade) / Double(fade.milliseconds) }
+    private mutating func comeBack(_ now: Double, _ step: Int) -> Fade {
+        defer { hurrying = abs(step - target) > 2 }
+        let direction: Direction = step < target ? .up : .down
+        let off = abs(step - target)
+        // Just over the edge, the slowest fade is back in a moment. Hurry only when it isn't.
+        if off == 1, let slippedAt, now - slippedAt < 0.2 { return Fade(direction, Fade.longest) }
+        let wanted = fade(direction, stepsPerSecond: off > 2 ? 25 : slippedAt != nil ? 1.5 : 5, from: step)
+        // A fade's speed stays the same as it goes, so one already under way in the right direction will do.
+        if let fade, fade.direction == direction, fade.milliseconds < Fade.longest, hurrying == (off > 2) { return fade }
+        return wanted
     }
 
-    private func timed(_ now: Double, _ step: Int) -> Fade {
-        if step < target { return Fade(.up, Self.slowFade) }
-        if step > target { return Fade(.down, Self.slowFade) }
-        guard let fade else { return Fade(.down, Self.slowFade) }
-        // Both legs cover the same distance: a fade is as long as its time, whatever its length.
-        let upLeg = Self.timedLeg * Double(target) / Double(max(floorStep - target, 1))
-        let leg = fade.direction == .down ? Self.timedLeg : upLeg
-        guard now - fadeStarted >= leg else { return fade }
-        return Fade(fade.direction == .down ? .up : .down, Self.slowFade)
-    }
-
-    private mutating func tracked(_ now: Double, _ step: Int) -> Fade {
-        if step != target { return recover(now, step) }
-
-        if let last = lastStep, last != target {
-            // Just came back onto the step, so its edge is where the light is now.
-            position = last > target ? 1 : 0
-            positionAtFade = position
-            fadeStarted = now
-            if let fade, fade.milliseconds < Self.slowFade {
-                centerUntil = now + 0.15
-                // Go on a little way from the edge before slowing down.
-                if let rate = rate(fade), rate > 0 { centerUntil = now + min(0.35 / rate, 2) }
-                return fade
-            }
-            if method == .freeze, let fade {
-                // Move in from the edge before freezing.
-                centerUntil = now + (rate(fade).map { $0 > 0 ? min(0.5 / $0, 20) : 2 } ?? 2)
-                return fade
-            }
+    private func stay(_ now: Double) -> Fade {
+        guard let fade else { return Fade(slowWay, Fade.longest) }
+        if method == .timed {
+            // Both ways cover the same distance.
+            let down = Self.timedLeg, up = down * Double(target) / Double(max(floorStep - target, 1))
+            let over = now - fadeStarted >= (fade.direction == .down ? down : up)
+            return Fade(over || fade.milliseconds != Fade.longest ? (fade.direction == .down ? .up : .down) : fade.direction, Fade.longest)
         }
-        if let until = centerUntil {
-            if now < until, let fade { return fade }
-            centerUntil = nil
-            if method == .freeze { return Fade(.down, Self.frozenFade) }
+        guard let p = position else { return Fade(fade.direction, Fade.longest) }
+        if fade.milliseconds != Fade.longest {
+            // Arrived on a quicker fade: carry on to the middle, then slow down.
+            let middle = fade.direction == .down ? p <= 0.5 + lead(fade) : p >= 0.5 - lead(fade)
+            return middle ? Fade(slowWay, Fade.longest) : fade
         }
-        if method == .freeze { return Fade(.down, Self.frozenFade) }
-
-        guard let fade, fade.milliseconds == Self.slowFade else {
-            return Fade((position ?? 1) >= 0.5 ? .down : .up, Self.slowFade)
+        if method == .freeze {
+            // In from the edge first, then leave it alone.
+            if fade.direction == slowWay { return fade }
+            return (fade.direction == .down ? p < 0.3 : p > 0.7) ? Fade(slowWay, Fade.longest) : fade
         }
-        if let position, rate(fade) != nil {
-            if fade.direction == .down, position < 0.25 { return Fade(.up, Self.slowFade) }
-            if fade.direction == .up, position > 0.75 { return Fade(.down, Self.slowFade) }
-        }
+        if fade.direction == .down, p < Self.margin + lead(fade) { return Fade(.up, Fade.longest) }
+        if fade.direction == .up, p > 1 - Self.margin - lead(fade) { return Fade(.down, Fade.longest) }
         return fade
     }
 
-    /// Off the step: learn from it, then head back at a speed that suits how far off it is.
-    private mutating func recover(_ now: Double, _ step: Int) -> Fade {
-        if lastStep == target, let fade, fade.milliseconds == Self.slowFade {
-            let took = now - fadeStarted
-            let crossedLow = step < target
-            // A step that changes right after a command was pushed by the command, not by drift.
-            if took > 0.2, crossedLow == (fade.direction == .down) {
-                let start = positionAtFade ?? 0.5
-                let distance = crossedLow ? start : 1 - start
-                let measured = max(distance, 0.05) / took
-                if crossedLow { rates.down = blend(rates.down, measured) } else { rates.up = blend(rates.up, measured) }
-            }
-        }
-        centerUntil = nil
-        position = nil
-        if lastStep == target || lastStep == nil { slippedAt = now }
-        // Just over the edge, a slow fade is back in a moment. Only hurry when it isn't.
-        let off = abs(step - target), waited = now - slippedAt
-        let speed = off > 2 ? Self.quickFade : off == 2 || waited > 0.25 ? Self.nudgeFade : Self.slowFade
-        return Fade(step < target ? .up : .down, speed)
-    }
+    private func lead(_ fade: Fade) -> Double { min(abs(speed(fade, straight)) * Self.latency, 0.3) }
+    /// The direction the light drifts slower in from here.
+    private var slowWay: Direction { target * 2 <= floorStep ? .down : .up }
 
-    private func blend(_ old: Double?, _ new: Double) -> Double {
-        // Lean toward the faster estimate: turning around early is invisible, late is a flicker.
-        guard let old else { return new }
-        return new > old ? new : old * 0.7 + new * 0.3
+    /// Seconds until the next look at the hardware.
+    public var pollInterval: Double {
+        guard lastStep == target, let fade, fade.milliseconds == Fade.longest else { return 0.008 }
+        guard let p = position, method != .timed else { return 0.03 }
+        let left = fade.direction == .down ? p - Self.margin : 1 - Self.margin - p
+        return min(max(left / max(abs(speed(fade, straight)), 0.001), 0.01), 0.05)
     }
 }

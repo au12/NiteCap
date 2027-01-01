@@ -36,6 +36,8 @@ final class AppModel: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var saveSoon: DispatchWorkItem?
     private var started = false
+    private var activity: NSObjectProtocol?
+    private var awakePrecisely = false
 
     static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NiteCap")
     private static let settingsFile = folder.appendingPathComponent("settings.json")
@@ -98,6 +100,7 @@ final class AppModel: ObservableObject {
             functionKeysWorking = true
             startsAtLogin = true
         }
+        stayAwake(precisely: false)
         observePower()
         host.start()
         if !demo { startUpdates() }
@@ -190,15 +193,32 @@ final class AppModel: ObservableObject {
         case .brighter: select(ladder.moved(from: preferences.rung, by: 1))
         case .toggle: select(preferences.rung == .off ? preferences.lastLit : .off)
         }
-        if fromKey, preferences.showOverlay { overlay.show(fraction: Double(index) / Double(ladder.rungs.count - 1), name: levelName, lit: preferences.rung != .off) }
+        if fromKey, preferences.showOverlay { overlay.show(fraction: Double(index) / Double(ladder.rungs.count - 1), name: levelName) }
     }
 
     private func changed(_ s: Snapshot) {
         state = s
+        stayAwake(precisely: s.rung.isDim && s.status != .asleep)
         var p = preferences
         p.rates = s.rates
         if s.ladder.floorStep != (p.floorStep ?? Ladder.defaultFloorStep) { p.floorStep = s.ladder.floorStep }
         if p != preferences { preferences = p; saveShortly() }
+    }
+
+    /// Without this, macOS slows down an app with no window ("App Nap"), and with it the keys and the hold.
+    /// It doesn't keep the Mac awake.
+    private func stayAwake(precisely: Bool) {
+        guard precisely != awakePrecisely || activity == nil else { return }
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        awakePrecisely = precisely
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: precisely ? [.userInitiatedAllowingIdleSystemSleep, .latencyCritical] : .userInitiatedAllowingIdleSystemSleep,
+            reason: "Keyboard backlight")
+    }
+
+    func demoOverlay() -> Int {
+        overlay.show(fraction: Double(index) / Double(ladder.rungs.count - 1), name: levelName, stay: true)
+        return overlay.windowNumber
     }
 
     var statusLine: String {
@@ -323,6 +343,7 @@ final class AppModel: ObservableObject {
         f.functionKeysOn = preferences.functionKeys
         if !demo, preferences.functionKeys { functionKeysWorking = KeyRemapper.isOn() }
         f.functionKeysWorking = functionKeysWorking
+        if f.functionKeysOn, !f.functionKeysWorking, !demo { f.keys = KeyRemapper.raw() }
         f.startsAtLogin = startsAtLogin
         f.unavailableShortcuts = refusedShortcuts
         f.settingsSaved = settingsSaved

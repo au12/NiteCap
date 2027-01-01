@@ -24,7 +24,7 @@ public enum Rung: Codable, Equatable, Hashable, Sendable {
 public struct Ladder: Equatable, Sendable {
     /// The lowest level macOS itself will hold.
     public static let macMinimum: Float = 0.022
-    public static let defaultFloorStep = 13
+    public static let defaultFloorStep = 58     // measured on a 2024 MacBook Pro; learned on each Mac
 
     public let rungs: [Rung]
     /// The hardware step the macOS minimum lands on.

@@ -131,6 +131,8 @@ jobs:
           }
           for page in menu main keys dimming help overlay icon news updates about; do shoot $page; done
           shoot menu dark; shoot news dark; shoot icon dark; shoot main dark
+          /Applications/NiteCap.app/Contents/MacOS/NiteCap --demo --shot overlay & sleep 4
+          screencapture -x out/screen.png; pkill -x NiteCap || true
           ls -la out
       - uses: actions/upload-artifact@v4
         with:

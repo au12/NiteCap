@@ -211,7 +211,7 @@ struct DimmingPage: View {
                 }.font(.callout).padding(12)
             }
         }
-        InfoNote("A very slow fade between the macOS minimum and off passes through darker steps on the way. NiteCap reads the backlight's hardware step many times a second and turns the fade around before the light leaves the step you chose. Steady learns how fast your keyboard drifts. Freeze uses a fade too long to notice. Timed turns around on a fixed beat.")
+        InfoNote("A very slow fade between the macOS minimum and off passes through darker steps on the way. NiteCap reads the backlight's hardware step many times a second and turns the fade around before the light leaves the step you chose. Steady works out where the light is inside its step and corrects itself after every slip. Hands off lets it drift the slow way and steps in when it slips. Timed turns around on a fixed beat.")
     }
 }
 

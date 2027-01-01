@@ -59,47 +59,79 @@ final class LadderTests: XCTestCase {
 
 final class EngineTests: XCTestCase {
     func testReachesAndHoldsEveryDimLevel() {
-        for method in [HoldMethod.steady, .freeze] {
-            for rung in Ladder(floorStep: 13).rungs where rung.isDim {
-                let rig = Rig(method: method)
-                rig.run(1)
-                rig.engine.select(rung, now: rig.now)
-                rig.run(600)
-                XCTAssertEqual(rig.engine.status, .holding)
-                let score = rig.engine.score!
-                XCTAssertGreaterThan(score.onTargetShare, 0.99, "\(method) \(rung)")
-                XCTAssertLessThanOrEqual(score.slips, 6, "\(method) \(rung)")
+        for rung in Ladder(floorStep: 58).rungs where rung.isDim {
+            let rig = Rig()
+            rig.run(1)
+            rig.engine.select(rung, now: rig.now)
+            rig.run(2)
+            XCTAssertEqual(rig.engine.status, .holding)
+            rig.engine.resetScore()
+            rig.run(600)
+            let s = rig.engine.score!
+            XCTAssertGreaterThan(s.onTargetShare, 0.995, "\(rung) \(s)")
+            XCTAssertLessThan(s.slipsPerMinute, 1, "\(rung) \(s)")
+        }
+    }
+    /// The report from a real MacBook that led to 0.2.2 had 32 slips a minute.
+    func testSteadyOnHardwareThatIsOff() {
+        for (down, up) in [(1.0, 1.0), (1.2, 1.0), (1.0, 1.2), (0.8, 1.1), (1.3, 0.8)] {
+            for (kick, latency) in [(0.0, 0.03), (0.05, 0.03), (0.0, 0.0), (0.03, 0.06)] {
+                for step in [3, 9, 27, 57] {
+                    var q = SimulatedKeyboard.Quirks(); q.downSpeed = down; q.upSpeed = up; q.kick = kick; q.latency = latency
+                    let rig = Rig(quirks: q)
+                    rig.run(1); rig.engine.select(.dim(step), now: rig.now); rig.run(90)
+                    rig.engine.resetScore(); rig.run(300)
+                    let s = rig.engine.score!
+                    XCTAssertLessThan(s.slipsPerMinute, 3, "\(down) \(up) kick \(kick) latency \(latency) step \(step): \(s)")
+                    XCTAssertGreaterThan(s.onTargetShare, 0.99, "\(down) \(up) \(kick) \(latency) \(step)")
+                }
             }
         }
     }
-    func testSteadyLearnsOnFasterHardware() {
-        for speed in [1.0, 5, 20, 60] {
-            for kick in [0.0, 0.1] {
-                var q = SimulatedKeyboard.Quirks(); q.speed = speed; q.kick = kick
-                let rig = Rig(quirks: q)
-                rig.run(1)
-                rig.engine.select(.dim(4), now: rig.now)
-                rig.run(120)
-                rig.engine.resetScore()
-                rig.run(300)
-                let s = rig.engine.score!
-                XCTAssertGreaterThan(s.onTargetShare, 0.97, "speed \(speed) kick \(kick): \(s)")
-                XCTAssertLessThan(s.slipsPerMinute, 4, "speed \(speed) kick \(kick): \(s)")
-            }
-        }
-    }
-    func testFollowingTheStepBeatsAFixedBeatOnUnevenHardware() {
+    func testSteadyBeatsTheOthers() {
         func slips(_ m: HoldMethod) -> Double {
-            var q = SimulatedKeyboard.Quirks(); q.speed = 60
+            var q = SimulatedKeyboard.Quirks(); q.downSpeed = 1.15
             let rig = Rig(method: m, quirks: q)
-            rig.run(1); rig.engine.select(.dim(4), now: rig.now); rig.run(60)
+            rig.run(1); rig.engine.select(.dim(9), now: rig.now); rig.run(60)
             rig.engine.resetScore(); rig.run(300)
             return rig.engine.score!.slipsPerMinute
         }
         XCTAssertLessThan(slips(.steady), slips(.timed))
+        XCTAssertLessThan(slips(.steady), slips(.freeze))
+    }
+    /// From the same report: a darker level chosen while already fading down took 40 seconds to arrive.
+    func testEveryChangeBetweenDimLevelsIsQuick() {
+        let dims = Ladder(floorStep: 58).rungs.filter(\.isDim)
+        for pause in [0.1, 1.0, 3.7] {
+            let rig = Rig(); rig.run(1)
+            for a in dims { for b in dims where a != b {
+                rig.engine.select(a, now: rig.now); rig.run(1 + pause)
+                rig.engine.select(b, now: rig.now); rig.run(1)
+                guard case .dim(let s) = b else { continue }
+                XCTAssertLessThanOrEqual(abs(rig.keyboard.step()! - s), 1, "\(a) to \(b)")
+                XCTAssertEqual(rig.engine.status, .holding, "\(a) to \(b)")
+            } }
+        }
+    }
+    func testSleepTurnsTheLightOffWhileFadingDown() {
+        for pause in [0.5, 2, 5, 9] {
+            let rig = Rig(); rig.run(1); rig.engine.select(.dim(9), now: rig.now); rig.run(pause)
+            rig.engine.sleep(now: rig.now); rig.run(1)
+            rig.now += 1
+            XCTAssertEqual(rig.keyboard.step(), 0)
+        }
+    }
+    func testTwoWakeNoticesCountOnce() {
+        let rig = Rig(); rig.run(1); rig.engine.select(.dim(9), now: rig.now); rig.run(3)
+        rig.engine.sleep(now: rig.now); rig.run(5)
+        rig.engine.wake(now: rig.now); rig.run(0.2)
+        let before = rig.keyboard.reconnects
+        rig.engine.wake(now: rig.now)
+        XCTAssertEqual(rig.keyboard.reconnects, before)
+        rig.run(3); check(rig, .dim(9))
     }
     func testLevelComesBackAfterSleep() {
-        for rung in [Rung.dim(5), .normal(0.25), .off] {
+        for rung in [Rung.dim(6), .normal(0.25), .off] {
             let rig = Rig()
             rig.run(1); rig.engine.select(rung, now: rig.now); rig.run(5)
             rig.engine.sleep(now: rig.now)
@@ -113,16 +145,16 @@ final class EngineTests: XCTestCase {
     }
     func testMacOSMovingTheLevelAfterWakeIsUndone() {
         let rig = Rig()
-        rig.run(1); rig.engine.select(.dim(5), now: rig.now); rig.run(5)
+        rig.run(1); rig.engine.select(.dim(6), now: rig.now); rig.run(5)
         rig.engine.sleep(now: rig.now); rig.run(5)
         rig.engine.wake(now: rig.now); rig.run(2)
         rig.keyboard.setFromOutside(0.8)
         rig.run(5)
-        check(rig, .dim(5))
+        check(rig, .dim(6))
     }
     func testKeyboardMissingForAWhile() {
         let rig = Rig()
-        rig.run(1); rig.engine.select(.dim(5), now: rig.now); rig.run(3)
+        rig.run(1); rig.engine.select(.dim(6), now: rig.now); rig.run(3)
         rig.engine.sleep(now: rig.now)
         rig.keyboard.connected = false; rig.keyboard.loseLight()
         rig.engine.wake(now: rig.now)
@@ -130,7 +162,7 @@ final class EngineTests: XCTestCase {
         guard case .failed = rig.engine.status else { return XCTFail("\(rig.engine.status)") }
         rig.keyboard.connected = true
         rig.run(20)
-        check(rig, .dim(5))
+        check(rig, .dim(6))
     }
     func testRestoresTheSavedLevelAtLaunch() {
         for rung in [Rung.dim(3), .normal(0.125), .off] {
@@ -140,7 +172,7 @@ final class EngineTests: XCTestCase {
         }
     }
     func testFollowsControlCenter() {
-        for from in [Rung.dim(5), .normal(0.25)] {
+        for from in [Rung.dim(6), .normal(0.25)] {
             let rig = Rig(); var adopted: Rung?
             rig.engine.onAdopt = { adopted = $0 }
             rig.run(1); rig.engine.select(from, now: rig.now); rig.run(20)
@@ -153,7 +185,7 @@ final class EngineTests: XCTestCase {
     func testIdleTurnsOffAndBackOn() {
         let rig = Rig()
         rig.keyboard.idleTimeout = 30
-        rig.run(1); rig.engine.select(.dim(5), now: rig.now); rig.run(5)
+        rig.run(1); rig.engine.select(.dim(6), now: rig.now); rig.run(5)
         XCTAssertTrue(rig.keyboard.idleSuspended)
         rig.keyboard.idleSeconds = 31
         rig.run(3)
@@ -161,7 +193,7 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(rig.keyboard.step(), 0)
         rig.keyboard.idleSeconds = 0
         rig.run(3)
-        check(rig, .dim(5))
+        check(rig, .dim(6))
     }
     func testMacOSIdleDimIsNotTakenForAChoice() {
         let rig = Rig()
@@ -173,19 +205,19 @@ final class EngineTests: XCTestCase {
     }
     func testBrightRoom() {
         let rig = Rig()
-        rig.run(1); rig.engine.select(.dim(5), now: rig.now); rig.run(5)
-        rig.keyboard.isSuppressed = true
+        rig.run(1); rig.engine.select(.dim(6), now: rig.now); rig.run(5)
+        rig.keyboard.brightRoom = true
         rig.run(10)
         XCTAssertEqual(rig.engine.status, .suppressed)
-        rig.keyboard.isSuppressed = false
+        rig.keyboard.brightRoom = false
         rig.run(5)
-        check(rig, .dim(5))
+        check(rig, .dim(6))
     }
     func testLearnsWhereTheMinimumIs() {
         for floor in [9, 15, 40] {
             var q = SimulatedKeyboard.Quirks(); q.floorStep = floor
             let rig = Rig(quirks: q)
-            rig.run(1); rig.engine.select(.dim(5), now: rig.now); rig.run(8)
+            rig.run(1); rig.engine.select(.dim(6), now: rig.now); rig.run(8)
             XCTAssertEqual(rig.engine.ladder.floorStep, floor)
             XCTAssertEqual(rig.engine.status, .holding)
         }
@@ -206,6 +238,33 @@ final class EngineTests: XCTestCase {
             rig.run(5)
             check(rig, delta < 0 ? .off : .normal(1))
         }
+    }
+    /// Hold up all the way, straight into holding down all the way, over and over, then tap at random.
+    func testFastKeysEndWhereTheyShould() {
+        for latency in [0.0, 0.03, 0.1] {
+            var q = SimulatedKeyboard.Quirks(); q.latency = latency
+            let rig = Rig(quirks: q); rig.run(1)
+            func press(_ delta: Int, _ wait: Double) {
+                rig.engine.select(rig.engine.ladder.moved(from: rig.engine.rung, by: delta), now: rig.now); rig.run(wait)
+            }
+            for _ in 0..<4 { for _ in 0..<35 { press(1, 0.09) }; for _ in 0..<35 { press(-1, 0.09) } }
+            rig.run(1); check(rig, .off)
+            var seed: UInt64 = 7
+            func random(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int(seed >> 33) % n }
+            for round in 0..<40 {
+                for _ in 0..<random(30) + 1 { press(random(2) * 2 - 1, Double(random(12) + 1) / 100) }
+                rig.run(1.5)
+                let want = rig.engine.rung
+                if case .dim(let s) = want { XCTAssertLessThanOrEqual(abs(rig.keyboard.step()! - s), 1, "round \(round) \(want)") } else { check(rig, want) }
+            }
+        }
+    }
+    /// The light keeps up with a held key instead of waiting for it to be let go.
+    func testLightFollowsAHeldKey() {
+        let rig = Rig(level: 1, rung: .normal(1)); rig.run(1)
+        for _ in 0..<17 { rig.engine.select(rig.engine.ladder.moved(from: rig.engine.rung, by: -1), now: rig.now); rig.run(0.09) }
+        rig.run(0.3)
+        XCTAssertLessThan(rig.keyboard.step()!, 62)
     }
     func testChoosingWhileAsleepAppliesOnWake() {
         let rig = Rig()
@@ -237,7 +296,7 @@ final class EngineTests: XCTestCase {
 final class TunerTests: XCTestCase {
     private func tune(_ q: SimulatedKeyboard.Quirks) -> (Rig, Tuner) {
         let rig = Rig(quirks: q)
-        rig.run(1); rig.engine.select(.dim(7), now: rig.now); rig.run(3)
+        rig.run(1); rig.engine.select(.dim(9), now: rig.now); rig.run(3)
         let tuner = Tuner(engine: rig.engine)!
         rig.run(tuner.seconds + 90) { tuner.tick(now: rig.now) }
         return (rig, tuner)
@@ -245,12 +304,21 @@ final class TunerTests: XCTestCase {
     func testRestoresTheLevelAndRanksAll() {
         let (rig, tuner) = tune(.init())
         XCTAssertEqual(tuner.results?.count, 3)
-        XCTAssertEqual(rig.engine.rung, .dim(7))
+        XCTAssertEqual(rig.engine.rung, .dim(9))
         XCTAssertEqual(rig.engine.method, tuner.results?.first?.method)
     }
-    func testDoesNotPickTheFixedBeatOnFastHardware() {
-        var q = SimulatedKeyboard.Quirks(); q.speed = 60; q.longestFadeMs = 500_000
+    func testDoesNotPickTheFixedBeatOnUnevenHardware() {
+        var q = SimulatedKeyboard.Quirks(); q.downSpeed = 1.2
         XCTAssertNotEqual(tune(q).1.results?.first?.method, .timed)
+    }
+}
+
+final class HeldKeyTests: XCTestCase {
+    func testOverlappingFingers() {
+        var k = HeldKey()
+        k.press(1); k.press(2)
+        XCTAssertFalse(k.release(1)); XCTAssertEqual(k.id, 2)
+        XCTAssertTrue(k.release(2)); XCTAssertFalse(k.release(2))
     }
 }
 
@@ -270,6 +338,10 @@ final class KeyMapTests: XCTestCase {
         XCTAssertEqual(KeyMap.parse("(\n)\n"), [])
         XCTAssertEqual(KeyMap.parse(""), [])
         XCTAssertNil(KeyMap.parse("( { Something = 3; } )"))
+    }
+    func testSeveralServices() {
+        XCTAssertEqual(KeyMap.parse("RegistryID Key Value\n1 UserKeyMapping (null)\n" + sample + "\n" + sample + "\n3 UserKeyMapping (null)"), [KeyMapping(0x700000039, 0x700000029)])
+        XCTAssertEqual(KeyMap.parse("1 UserKeyMapping (null)\n2 UserKeyMapping (null)"), [])
     }
     func testAddAndRemoveLeavesOthersAlone() {
         let caps = KeyMapping(0x700000039, 0x700000029), light = KeyMapping(KeyMap.dictation, 0xFF00000009)

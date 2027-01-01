@@ -12,9 +12,11 @@ The backlight's driver reports the step it's on, so NiteCap watches it and turns
 
 | Method | What it does |
 |---|---|
-| Steady | Learns how fast your keyboard drifts each way and turns around while still inside the step |
-| Freeze | Starts a fade so long that it barely moves, and only steps in if the light slips |
+| Steady | Works out where the light is inside its step from the speed of the fade, turns around before the edge, and corrects itself after every slip |
+| Hands off | Lets the light drift in the slower direction and steps in when it slips |
 | Timed | Turns around on a fixed beat. Here to compare with |
+
+The longest fade macOS will do is 65.5 seconds: it keeps the length in 16 bits, so 500 seconds turns into 41. It also ignores a new fade to where the light is already headed, whatever its length, so NiteCap turns the other way for a moment first. Both were measured on a 2024 MacBook Pro with macOS 27.
 
 Whether you can see any of this depends on your MacBook and how dark the room is. At the lowest levels one step is a large part of the light, so a single slip shows.
 

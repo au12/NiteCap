@@ -49,7 +49,8 @@ public struct Preferences: Codable, Equatable, Sendable {
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case rung, lastLit, method, floorStep, rates, functionKeys, showOverlay, shortcuts, displacedMappings
+        // "rates" held guesses from 0.2.1 and earlier that were wrong, so the name isn't used again.
+        case rung, lastLit, method, floorStep, rates = "corrections", functionKeys, showOverlay, shortcuts, displacedMappings
         case autoWasOn, debugUntil, hasRunBefore, newsSeen, tuning, checkForUpdates, updatingFrom
     }
 

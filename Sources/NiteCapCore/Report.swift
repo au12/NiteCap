@@ -28,6 +28,8 @@ public struct Facts: Sendable {
     public var newerVersion: String?
     public var score: HoldScore?
     public var bridge = ""
+    /// What hidutil says about key changes, when F5 and F6 aren't working.
+    public var keys = ""
     public init() {}
 }
 
@@ -87,12 +89,13 @@ public enum Report {
             s += String(format: "- This hold: %.0f s, %.1f%% on the step, %d slips, %d commands\n", score.seconds, score.onTargetShare * 100, score.slips, score.commands)
         }
         for (step, r) in p.rates.sorted(by: { $0.key < $1.key }) {
-            s += "- Drift at step \(step): down \(r.down.map { String(format: "%.4f", $0) } ?? "?"), up \(r.up.map { String(format: "%.4f", $0) } ?? "?") steps/s\n"
+            s += String(format: "- Speed at step %d, against a straight fade: down x%.2f, up x%.2f\n", step, r.down, r.up)
         }
         for t in p.tuning ?? [] {
             s += String(format: "- Tuning, %@: %.1f slips/min, %.1f%% on the step, %.0f commands/min\n", t.method.title, t.slipsPerMinute, t.onTargetPercent, t.commandsPerMinute)
         }
         if !f.bridge.isEmpty { s += "\n## Backlight hardware\n\n```\n\(Trace.scrubLines(f.bridge))\n```\n" }
+        if !f.keys.isEmpty { s += "\n## Key changes\n\n```\n\(Trace.scrubLines(f.keys))\n```\n" }
         let trouble = trace.filter { $0.contains(" error ") || $0.contains(" crash ") }.suffix(20)
         if !trouble.isEmpty { s += "\n## Newest trouble\n\n```\n\(trouble.joined(separator: "\n"))\n```\n" }
         s += "\n## Timeline\n\n```\n\(trace.suffix(3000).joined(separator: "\n"))\n```\n"

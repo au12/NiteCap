@@ -29,6 +29,10 @@ public final class BacklightEngine {
 
     private let port: BacklightPort
     private let log: (String, String) -> Void
+    /// Every command, for debug mode.
+    public var onCommand: ((String) -> Void)?
+    /// What macOS was last sent to; nil when something else may have moved it.
+    private var sentTo: Float?
     private var phase: Phase = .start
     private var hold: HoldController?
     private var attempts = 0
@@ -39,6 +43,11 @@ public final class BacklightEngine {
     private var zeroSince: Double?
     private var lastLook: Int?
     private var failure = ""
+    private var wokeAt = -Double.infinity
+    private var selectedAt = -Double.infinity
+    private var fadeTime = 350
+    private var idleSuspended: Bool?
+    private var autoCheckedAt = -Double.infinity
 
     public private(set) var rung: Rung
     public private(set) var ladder: Ladder
@@ -82,9 +91,14 @@ public final class BacklightEngine {
         rung = ladder.rungs[ladder.index(of: new)]
         log("level", "chosen: \(ladder.name(rung))")
         attempts = 0
+        // Keys held down change the level many times a second; shorter fades keep the light with them.
+        fadeTime = now - selectedAt < 0.3 ? 120 : 350
+        selectedAt = now
         // Still dark for sleep: remember it, and apply it on wake.
         if case .asleep = phase { return }
         insistUntil = now + 3
+        // Already on the way down to the minimum, which comes first for every dim level.
+        if rung.isDim, case .toFloor = phase { return }
         apply(now)
     }
 
@@ -94,14 +108,19 @@ public final class BacklightEngine {
         saveRates()
         hold = nil
         if rung.isDim {
-            _ = port.set(0, fadeMs: 350)
-            port.suspendIdleDimming(false)
+            _ = send(0, 350)
+            suspendIdle(false)
         }
         phase = .asleep
     }
 
     public func wake(now: Double) {
-        let found = port.reconnect()
+        // Two notices arrive for one wake, a moment apart.
+        if case .asleep = phase {} else if now - wokeAt < 1.5 { return }
+        wokeAt = now
+        fadeTime = 350
+        sentTo = nil
+        let found = reconnect()
         log("power", "awake, keyboard \(found ? "found" : "not found yet"), restoring \(ladder.name(rung))")
         attempts = 0
         insistUntil = now + 8
@@ -111,8 +130,8 @@ public final class BacklightEngine {
     /// Hands the keyboard back to macOS at a level it can hold.
     public func release(restoreAuto: Bool) {
         saveRates()
-        if rung.isDim { _ = port.set(Ladder.macMinimum, fadeMs: 350) }
-        port.suspendIdleDimming(false)
+        if rung.isDim { _ = send(Ladder.macMinimum, 350) }
+        suspendIdle(false)
         if restoreAuto { port.autoBrightness = true }
         log("engine", "released the keyboard")
     }
@@ -123,7 +142,7 @@ public final class BacklightEngine {
     public func tick(now: Double) -> Double {
         switch phase {
         case .start:
-            _ = port.reconnect()
+            _ = reconnect()
             insistUntil = now + 8
             apply(now)
             return 0.01
@@ -131,14 +150,14 @@ public final class BacklightEngine {
             return 5
         case .failed(let retryAt):
             if now >= retryAt {
-                _ = port.reconnect()
+                _ = reconnect()
                 if attempts >= 5 { attempts = 4 }
                 apply(now)
                 return 0.01
             }
             return max(0.05, min(retryAt - now, 1))
         case .suppressed:
-            if port.isSuppressed { return 1 }
+            if port.isSuppressed, port.step() == 0 { return 1 }
             log("light", "room is darker, light back on")
             apply(now)
             return 0.01
@@ -161,26 +180,54 @@ public final class BacklightEngine {
         }
     }
 
+    private func reconnect() -> Bool {
+        sentTo = nil
+        idleSuspended = nil
+        autoCheckedAt = -Double.infinity
+        return port.reconnect()
+    }
+
+    private func suspendIdle(_ on: Bool) {
+        guard idleSuspended != on else { return }
+        port.suspendIdleDimming(on)
+        idleSuspended = on
+    }
+
+    /// macOS ignores a fade to where it's already headed, whatever its length. Turning the other way first makes it listen.
+    private func send(_ value: Float, _ milliseconds: Int) -> Bool {
+        if value <= Ladder.macMinimum, sentTo == nil || sentTo == value {
+            let other = value == 0 ? Ladder.macMinimum : 0
+            guard port.set(other, fadeMs: Fade.longest) else { sentTo = nil; return false }
+        }
+        let ok = port.set(value, fadeMs: milliseconds)
+        sentTo = ok ? value : nil
+        onCommand?("to \(value) in \(milliseconds) ms\(ok ? "" : ", refused")")
+        return ok
+    }
+
     private func apply(_ now: Double) {
         saveRates()
         hold = nil
         seenElsewhere = nil
         zeroSince = nil
-        if port.autoBrightness { port.autoBrightness = false; log("engine", "automatic brightness off") }
+        if now - autoCheckedAt > 2 {
+            autoCheckedAt = now
+            if port.autoBrightness { port.autoBrightness = false; log("engine", "automatic brightness off") }
+        }
         switch rung {
         case .off:
             // Through the minimum first, so the light fades out instead of cutting out.
-            port.suspendIdleDimming(false)
-            let ok = port.set(Ladder.macMinimum, fadeMs: 350) && port.set(0, fadeMs: 350)
+            suspendIdle(false)
+            let ok = send(Ladder.macMinimum, fadeTime) && send(0, fadeTime)
             settled(ok, now)
         case .normal(let value):
-            port.suspendIdleDimming(false)
-            settled(port.set(value, fadeMs: 350), now)
+            suspendIdle(false)
+            settled(send(value, fadeTime), now)
         case .dim(let target):
             guard let step = port.step() else { return retry("the hardware step can't be read", now) }
-            port.suspendIdleDimming(true)
+            suspendIdle(true)
             if step > ladder.floorStep {
-                guard port.set(Ladder.macMinimum, fadeMs: 350) else { return retry("macOS refused the level", now) }
+                guard send(Ladder.macMinimum, fadeTime) else { return retry("macOS refused the level", now) }
                 phase = .toFloor(since: now)
             } else if step == target {
                 beginHold()
@@ -206,14 +253,15 @@ public final class BacklightEngine {
         if attempts < 5 {
             phase = .failed(retryAt: now + 0.3 * Double(attempts))
         } else {
-            if rung.isDim { _ = port.set(Ladder.macMinimum, fadeMs: 350) }
+            if rung.isDim { _ = send(Ladder.macMinimum, 350) }
             phase = .failed(retryAt: now + 15)
         }
     }
 
     private func startToStep(_ now: Double, up: Bool) {
-        guard port.set(up ? Ladder.macMinimum : 0, fadeMs: 350) else { return retry("macOS refused the level", now) }
+        guard send(up ? Ladder.macMinimum : 0, fadeTime) else { return retry("macOS refused the level", now) }
         phase = .toStep(since: now, up: up)
+        lastLook = nil
     }
 
     private func beginHold() {
@@ -246,12 +294,13 @@ public final class BacklightEngine {
         if abs(level - wanted) < 0.012 {
             attempts = 0
             seenElsewhere = nil
-            if rung == .normal(Ladder.macMinimum), let step = port.step(), step > 2, step != ladder.floorStep { learnFloor(step) }
+            if rung == .normal(Ladder.macMinimum), let step = port.step(), step > 2, abs(step - ladder.floorStep) > 1 { learnFloor(step) }
             return nextNormalCheck - now
         }
         if insisting {
             log("level", "macOS moved it to \(level), setting it again")
-            let ok = wanted == 0 ? port.set(0, fadeMs: 350) : port.set(wanted, fadeMs: 350)
+            sentTo = nil
+            let ok = send(wanted, 350)
             if !ok { retry("macOS refused the level", now) }
             return 0.5
         }
@@ -270,8 +319,9 @@ public final class BacklightEngine {
         log("level", "changed outside NiteCap to \(ladder.name(new))")
         saveRates()
         hold = nil
-        port.suspendIdleDimming(false)
+        suspendIdle(false)
         rung = new
+        sentTo = nil
         phase = .normal
         seenElsewhere = nil
         nextNormalCheck = now + 2
@@ -290,8 +340,8 @@ public final class BacklightEngine {
         // Wait for the fade to finish: two equal looks at a level near the minimum.
         let still = step == lastLook
         lastLook = step
-        if now - since > 0.45, still, step <= ladder.floorStep + 3 {
-            if step != ladder.floorStep, step > 2 {
+        if now - since > Double(fadeTime) / 1000 + 0.1, still, step <= ladder.floorStep + 3 {
+            if abs(step - ladder.floorStep) > 1, step > 2 {
                 learnFloor(step)
                 rung = ladder.rungs[ladder.index(of: rung)]
             }
@@ -306,7 +356,7 @@ public final class BacklightEngine {
                 startToStep(now, up: false)
                 return 0.005
             }
-            if port.isSuppressed { phase = .suppressed; return 1 }
+            if step == 0, port.isSuppressed { return suppressed() }
             retry("the light didn't come down to the minimum (step \(step))", now)
         }
         return 0.02
@@ -317,16 +367,29 @@ public final class BacklightEngine {
             retry("the hardware step can't be read", now)
             return 0.1
         }
-        if up ? step >= target : step <= target {
+        // The full-speed fade covers several steps before a new command takes hold, so hand over early.
+        if lastLook == nil { lastLook = step }
+        let pace = Double(abs((up ? ladder.floorStep : 0) - (lastLook ?? step))) / (Double(fadeTime) / 1000)
+        let early = Int((pace * 0.05).rounded(.up)) + 1
+        if up ? step >= target - early : step <= target + early {
             beginHold()
             return tickHold(now)
         }
         if now - since > 2 {
-            if port.isSuppressed { log("light", "macOS has the light off in a bright room"); phase = .suppressed; return 1 }
+            if step == 0, port.isSuppressed { return suppressed() }
             retry("the light stopped at step \(step) on the way to \(target)", now)
             return 0.1
         }
         return 0.005
+    }
+
+    /// macOS also says "suppressed" when it was simply sent to off, so this counts only when the light is out,
+    /// and it's sent to the minimum while waiting: then the answer is about the room.
+    private func suppressed() -> Double {
+        log("light", "macOS has the light off in a bright room")
+        _ = send(Ladder.macMinimum, 350)
+        phase = .suppressed
+        return 1
     }
 
     private func tickHold(_ now: Double) -> Double {
@@ -337,7 +400,7 @@ public final class BacklightEngine {
             log("idle", "no input for \(Int(port.idleSeconds)) s, light off")
             saveRates()
             hold = nil
-            _ = port.set(0, fadeMs: 500)
+            _ = send(0, 500)
             phase = .idleOff
             return 0.1
         }
@@ -348,7 +411,7 @@ public final class BacklightEngine {
             if now - since > 1.5 {
                 saveRates()
                 hold = nil
-                if port.isSuppressed { log("light", "macOS has the light off in a bright room"); phase = .suppressed; return 1 }
+                if port.isSuppressed { return suppressed() }
                 retry("the light went out", now)
                 return 0.1
             }
@@ -365,20 +428,12 @@ public final class BacklightEngine {
         seenHighStep = 0
 
         if let fade = controller.tick(now: now, step: step) {
-            if !port.set(fade.direction == .up ? Ladder.macMinimum : 0, fadeMs: fade.milliseconds) {
-                controller.commandFailed()
-                hold = controller
+            if !send(fade.direction == .up ? Ladder.macMinimum : 0, fade.milliseconds) {
                 retry("macOS refused the level", now)
                 return 0.1
             }
         }
-        if controller.rates != hold?.rates { log("hold", "step \(controller.target) drifts \(describe(controller.rates))") }
         hold = controller
         return controller.pollInterval
-    }
-
-    private func describe(_ r: DriftRates) -> String {
-        func f(_ v: Double?) -> String { v.map { String(format: "%.4f", $0) } ?? "?" }
-        return "down \(f(r.down)), up \(f(r.up)) steps/s"
     }
 }

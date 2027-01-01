@@ -20,27 +20,28 @@ public enum KeyMap {
     private static let sourceKey = "HIDKeyboardModifierMappingSrc"
     private static let destinationKey = "HIDKeyboardModifierMappingDst"
 
-    /// Reads what `hidutil property --get UserKeyMapping` prints. Nil means it couldn't be understood.
+    /// Reads what `hidutil property --get UserKeyMapping` prints. The built-in keyboard is several services to macOS,
+    /// each with a list of its own or none, so this gathers them all. Nil means it couldn't be understood.
     public static func parse(_ output: String) -> [KeyMapping]? {
-        guard let open = output.firstIndex(of: "("), let close = output[open...].firstIndex(of: ")") else {
-            return output.contains("{") ? nil : []
-        }
-        let body = output[output.index(after: open)..<close]
-        if body.contains("null") { return [] }
         var out: [KeyMapping] = []
-        for block in body.split(separator: "}") {
-            guard let brace = block.firstIndex(of: "{") else { continue }
-            var values: [String: UInt64] = [:]
-            for line in block[block.index(after: brace)...].split(separator: ";") {
-                let parts = line.split(separator: "=", maxSplits: 1).map {
-                    $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" \n\t"))
+        var rest = output[...]
+        while let open = rest.firstIndex(of: "(") {
+            guard let close = rest[open...].firstIndex(of: ")") else { return nil }
+            for block in rest[rest.index(after: open)..<close].split(separator: "}") {
+                guard let brace = block.firstIndex(of: "{") else { continue }
+                var values: [String: UInt64] = [:]
+                for line in block[block.index(after: brace)...].split(separator: ";") {
+                    let parts = line.split(separator: "=", maxSplits: 1).map {
+                        $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" \n\t"))
+                    }
+                    if parts.count == 2, let n = UInt64(parts[1]) { values[parts[0]] = n }
                 }
-                if parts.count == 2, let n = UInt64(parts[1]) { values[parts[0]] = n }
+                guard let s = values[sourceKey], let d = values[destinationKey] else { return nil }
+                if !out.contains(KeyMapping(s, d)) { out.append(KeyMapping(s, d)) }
             }
-            guard let s = values[sourceKey], let d = values[destinationKey] else { return nil }
-            out.append(KeyMapping(s, d))
+            rest = rest[rest.index(after: close)...]
         }
-        return out
+        return out.isEmpty && output.contains("{") ? nil : out
     }
 
     public static func json(_ mappings: [KeyMapping]) -> String {

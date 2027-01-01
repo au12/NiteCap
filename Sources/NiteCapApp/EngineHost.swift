@@ -20,6 +20,12 @@ final class EngineHost {
     private var last = Snapshot()
     private let trace: Trace
     private var lastStep: Int?
+    private let lock = NSLock()
+    /// The newest choice not yet with the engine. Holding a key makes them faster than macOS takes them, and only
+    /// the last one matters.
+    private var waiting: Rung?
+    private var choices = 0
+    private var choicesDone = 0
 
     var onChange: (Snapshot) -> Void = { _ in }
     var onAdopt: (Rung) -> Void = { _ in }
@@ -31,7 +37,15 @@ final class EngineHost {
         self.port = port
         self.trace = trace
         engine = BacklightEngine(port: port, rung: p.rung, method: p.method, floorStep: p.floorStep, rates: p.rates) { trace.add($0, $1) }
-        engine.onAdopt = { [weak self] rung in DispatchQueue.main.async { self?.onAdopt(rung) } }
+        engine.onAdopt = { [weak self] rung in
+            guard let self else { return }
+            let done = self.choicesDone
+            DispatchQueue.main.async {
+                // A key pressed in the meantime counts for more than what Control Center did before it.
+                if self.lock.withLock({ self.choices == done }) { self.onAdopt(rung) }
+            }
+        }
+        engine.onCommand = { trace.detail("send", $0) }
         last = snapshot()
     }
 
@@ -48,6 +62,7 @@ final class EngineHost {
     private func tick() {
         let now = Self.now
         let wait = engine.tick(now: now)
+        let tuning = tuner != nil
         if let tuner {
             tuner.tick(now: now)
             if tuner.isDone { finishTuning(tuner) }
@@ -57,7 +72,8 @@ final class EngineHost {
             if step != lastStep { trace.detail("step", "\(lastStep.map(String.init) ?? "?") to \(step.map(String.init) ?? "?")"); lastStep = step }
         }
         publish()
-        let capped = tuner == nil ? wait : min(wait, 0.2)
+        // Tuning changes the level between two ticks, so the engine's own wait may be out of date.
+        let capped = tuning ? min(wait, 0.01) : wait
         timer?.schedule(deadline: .now() + capped, leeway: .milliseconds(capped > 0.1 ? 20 : 1))
     }
 
@@ -82,7 +98,20 @@ final class EngineHost {
         }
     }
 
-    func select(_ rung: Rung) { act { [weak self] e, now in self?.stopTuning(now); e.select(rung, now: now) } }
+    func select(_ rung: Rung) {
+        let queued = lock.withLock { () -> Bool in
+            defer { waiting = rung; choices += 1 }
+            return waiting != nil
+        }
+        guard !queued else { return }
+        act { [weak self] e, now in
+            guard let self else { return }
+            let (rung, count) = self.lock.withLock { () -> (Rung?, Int) in defer { self.waiting = nil }; return (self.waiting, self.choices) }
+            self.choicesDone = count
+            self.stopTuning(now)
+            if let rung { e.select(rung, now: now) }
+        }
+    }
     func setMethod(_ method: HoldMethod) { act { e, _ in e.method = method } }
     func sleep() {
         // Waits, so the light is off before the Mac is.

@@ -1,66 +1,106 @@
 import AppKit
 import SwiftUI
 
-/// The small panel that shows the level when a key is pressed.
+@MainActor
+final class OverlayLevel: ObservableObject {
+    @Published var fraction = 0.0
+    @Published var name = ""
+}
+
+/// Shows the level when a key is pressed, where macOS shows its own brightness: under the menu bar, on the right.
 @MainActor
 final class Overlay {
-    private var panel: NSPanel?
+    static let size = NSSize(width: 292, height: 64)
+    private let level = OverlayLevel()
+    private lazy var panel = make()
     private var hide: DispatchWorkItem?
+    private var shows = 0
 
-    func show(fraction: Double, name: String, lit: Bool) {
-        let view = NSHostingView(rootView: OverlayView(fraction: fraction, name: name, lit: lit))
-        let size = NSSize(width: 240, height: 64)
-        let panel = self.panel ?? make(size)
-        self.panel = panel
-        view.frame = NSRect(origin: .zero, size: size)
-        panel.contentView = view
-        if let screen = NSScreen.main {
-            panel.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - size.width / 2, y: screen.visibleFrame.minY + 48))
-        }
-        panel.alphaValue = 1
-        panel.orderFrontRegardless()
+    func show(fraction: Double, name: String, stay: Bool = false) {
+        level.fraction = fraction
+        level.name = name
+        shows += 1
         hide?.cancel()
-        let work = DispatchWorkItem { [weak panel] in
-            NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; panel?.animator().alphaValue = 0 },
-                                                 completionHandler: { if panel?.alphaValue == 0 { panel?.orderOut(nil) } })
+        // The MacBook's own screen, since this is about its keyboard.
+        let screen = NSScreen.screens.first {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID).map { CGDisplayIsBuiltin($0) != 0 } ?? false
+        } ?? NSScreen.main
+        if let area = screen?.visibleFrame {
+            panel.setFrameOrigin(NSPoint(x: area.maxX - Self.size.width - 12, y: area.maxY - Self.size.height - 10))
         }
+        // Through the animator, which also ends a fade-out in progress.
+        NSAnimationContext.runAnimationGroup { $0.duration = 0; panel.animator().alphaValue = 1 }
+        panel.orderFrontRegardless()
+        guard !stay else { return }
+        let mine = shows
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.fadeOut(mine) } }
         hide = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 
-    private func make(_ size: NSSize) -> NSPanel {
-        let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    var windowNumber: Int { panel.windowNumber }
+
+    private func fadeOut(_ show: Int) {
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; panel.animator().alphaValue = 0 }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated { if let self, self.shows == show { self.panel.orderOut(nil) } }
+        })
+    }
+
+    private func make() -> NSPanel {
+        let frame = NSRect(origin: .zero, size: Self.size)
+        let p = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = .statusBar
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = true
         p.ignoresMouseEvents = true
         p.isReleasedWhenClosed = false
+        p.hidesOnDeactivate = false
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        // Frosted, in the shape of the system's overlay. Not Liquid Glass: see AGENTS.md.
+        let back = NSVisualEffectView(frame: frame)
+        back.material = .popover
+        back.blendingMode = .behindWindow
+        back.state = .active
+        let radius = 22.0
+        let mask = NSImage(size: NSSize(width: radius * 2 + 1, height: radius * 2 + 1), flipped: false) { rect in
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        mask.resizingMode = .stretch
+        back.maskImage = mask
+        let content = NSHostingView(rootView: OverlayView(level: level))
+        content.frame = frame
+        content.autoresizingMask = [.width, .height]
+        back.addSubview(content)
+        p.contentView = back
         return p
     }
 }
 
 struct OverlayView: View {
-    let fraction: Double
-    let name: String
-    let lit: Bool
+    @ObservedObject var level: OverlayLevel
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: lit ? "light.max" : "light.min").font(.system(size: 18)).frame(width: 24)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(name).font(.system(size: 12, weight: .medium))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Keyboard").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Text(level.name).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+            }
+            HStack(spacing: 8) {
+                Image(systemName: "light.min").font(.system(size: 12, weight: .semibold)).frame(width: 16)
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.primary.opacity(0.15))
-                        Capsule().fill(Color.primary.opacity(0.85)).frame(width: max(fraction * g.size.width, lit ? 5 : 0))
+                        Capsule().fill(Color.primary.opacity(0.18))
+                        Capsule().fill(Color.primary.opacity(0.9)).frame(width: level.fraction > 0 ? max(level.fraction * g.size.width, 4) : 0)
                     }
-                }.frame(height: 5)
+                }.frame(height: 4)
+                Image(systemName: "light.max").font(.system(size: 13, weight: .semibold)).frame(width: 18)
             }
         }
-        .padding(.horizontal, 16)
-        .frame(width: 240, height: 64)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .windowBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))
+        .padding(.horizontal, 17)
+        .frame(width: Overlay.size.width, height: Overlay.size.height)
+        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color.primary.opacity(0.12)))
     }
 }
