@@ -111,6 +111,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             settings = w
             NSApp.activate(ignoringOtherApps: true)
             w.makeKeyAndOrderFront(nil)
+        } else if name == "press" {
+            // What F6 does, twice, two seconds from now.
+            for wait in [2, 2.4] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { MainActor.assumeIsolated { self.model.perform(.brighter, fromKey: true) } } }
         } else if name != "overlay" {
             showSettings(SettingsPage(rawValue: name) ?? .main)
         }

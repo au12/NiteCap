@@ -34,6 +34,9 @@ jobs:
             sleep 1; $N --demo --shot overlay $look & sleep 5
             screencapture -x out/$look-lit.png; pkill -x NiteCap; kill $menu || true; sleep 1
           done
+          # The highlight has to come with a key press and go with the overlay, twice over.
+          $N --demo --shot press & 
+          for i in $(seq -w 1 24); do sleep 0.2; screencapture -x -R 690,0,334,110 out/press-$i.png; done; pkill -x NiteCap; sleep 1
           # A see-through menu bar takes its look from the wallpaper, not from the Mac.
           sudo defaults write com.apple.universalaccess reduceTransparency -bool false || true
           defaults write com.apple.universalaccess reduceTransparency -bool false || true
