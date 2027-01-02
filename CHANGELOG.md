@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.1 — 2027-01-01
+
+Tune can finish, and extra-dim levels should slip even less. Both come from the second report from a real MacBook.
+
+### Fixed
+- **Tune for this Mac got cut off.** It takes over two minutes, and a screen set to sleep after two ended it. NiteCap now keeps the screen on while it tunes. Tune also no longer counts a slip it caused itself.
+- **Extra-dim levels that kept slipping.** When the light slipped high and low in turn, NiteCap learned the wrong speed from it and could get stuck. Across 2,000 simulated keyboards, slips went from 4.1 a minute to 0.3.
+- **The light could take a minute to go out after the screen slept.** Version 0.3.0 only fixed this some of the time. NiteCap now checks that the light went out and tries other ways when it didn't. This one still needs confirming on a real MacBook, and a report says which way worked.
+- **Changing the hold method while the screen was asleep** could start holding the light again.
+
 ## v0.3.0 — 2027-01-01
 
 Extra-dim levels should hold much steadier, holding the keys is reliable, and the overlay now looks like your macOS's own. This release comes from the first report from a real MacBook.

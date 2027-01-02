@@ -67,8 +67,9 @@ public struct HoldController {
 
     /// Where the light sits inside the step: 0 at its lower edge, 1 at its upper edge. Nil when unknown.
     private(set) var position: Double?
-    /// How far it has moved, by estimate, since an edge last told us where it is.
-    private var travelled = 0.0
+    /// How far it has moved each way, by estimate, since an edge last told us where it is.
+    private var wentDown = 0.0
+    private var wentUp = 0.0
     private var fade: Fade?
     private var previous: Fade?
     private var straight = 0.0
@@ -85,6 +86,9 @@ public struct HoldController {
         self.method = method
         self.rates = rates
     }
+
+    /// Counts afresh, but still knows where the light is: forgetting that costs a slip.
+    public mutating func resetScore() { score = HoldScore() }
 
     /// Steps per second now, going down negative, with what was learned about slow drift. A quick fade does what it's told.
     private func speed(_ fade: Fade?, _ straight: Double) -> Double {
@@ -112,21 +116,21 @@ public struct HoldController {
         if let p = position {
             // The old fade runs on for a moment after a new one is sent.
             let turn = min(max(fadeStarted + Self.latency, from), now)
-            let move = speed(previous, previousStraight) * (turn - from) + speed(fade, straight) * (now - turn)
-            position = p + move
-            travelled += abs(speed(previous, previousStraight)) * (turn - from) + abs(speed(fade, straight)) * (now - turn)
+            let moves = [speed(previous, previousStraight) * (turn - from), speed(fade, straight) * (now - turn)]
+            position = p + moves[0] + moves[1]
+            for move in moves { if move < 0 { wentDown -= move } else { wentUp += move } }
         }
         if step != target, lastStep == target {
             score.slips += 1
             slippedAt = now
             if fade?.milliseconds == Fade.longest { learn(low: step < target) }
             position = nil
-            travelled = 0
+            (wentDown, wentUp) = (0, 0)
         }
         let next: Fade
         if step != target { next = comeBack(now, step) }
         else {
-            if let lastStep, lastStep != target { position = lastStep > target ? 1 : 0; travelled = 0 }
+            if let lastStep, lastStep != target { position = lastStep > target ? 1 : 0; (wentDown, wentUp) = (0, 0) }
             slippedAt = nil
             // Still on the step, so the estimate can't be past its edges.
             if let p = position { position = min(max(p, 0), 1) }
@@ -142,15 +146,16 @@ public struct HoldController {
         return next
     }
 
-    /// A slip shows where the light really was. Spread the error over the way since the last time that was known.
+    /// A slip shows where the light really was. Each way takes the blame for its share of the trip since the last
+    /// time that was known: after a straight run down, only the speed down can have been wrong.
     private mutating func learn(low: Bool) {
-        guard let p = position, travelled > 0.05 else { return }
-        let error = (low ? 0 : 1) - p
+        guard let p = position, wentDown + wentUp > 0.05 else { return }
         // Never learn nothing: it did slip.
-        let size = min(max(abs(error) / max(travelled, 0.5) * 0.7, 0.02), 0.25)
-        let change = low ? -size : size
-        rates.down = min(max(rates.down * (1 - change), 0.4), 2.5)
-        rates.up = min(max(rates.up * (1 + change), 0.4), 2.5)
+        let error = low ? min(-p, -0.03) : max(1 - p, 0.03)
+        let share = 0.7 * error / max(wentDown * wentDown + wentUp * wentUp, 0.25)
+        func corrected(_ rate: Double, _ change: Double) -> Double { min(max(rate * (1 + min(max(change, -0.25), 0.25)), 0.4), 2.5) }
+        rates.down = corrected(rates.down, -share * wentDown)
+        rates.up = corrected(rates.up, share * wentUp)
     }
 
     private mutating func comeBack(_ now: Double, _ step: Int) -> Fade {

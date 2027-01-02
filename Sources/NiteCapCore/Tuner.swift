@@ -27,6 +27,7 @@ public final class Tuner {
         let mid = dims[dims.count / 2]
         self.engine = engine
         original = (engine.method, engine.rung)
+        engine.ignoresIdle = true
         plan = HoldMethod.allCases.flatMap { m in [low, mid].map { (m, $0) } }
     }
 
@@ -80,6 +81,7 @@ public final class Tuner {
     }
 
     private func restore(_ now: Double) {
+        engine.ignoresIdle = false
         engine.method = original.0
         engine.select(original.1, now: now)
     }
@@ -93,6 +95,7 @@ public final class Tuner {
             ($0.slipsPerMinute, -$0.onTargetPercent, $0.commandsPerMinute) < ($1.slipsPerMinute, -$1.onTargetPercent, $1.commandsPerMinute)
         }
         results = sorted
+        engine.ignoresIdle = false
         engine.method = sorted.first?.method ?? original.0
         engine.select(original.1, now: now)
     }

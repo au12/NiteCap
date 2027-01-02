@@ -37,6 +37,7 @@ final class AppModel: ObservableObject {
     private var saveSoon: DispatchWorkItem?
     private var started = false
     private var activity: NSObjectProtocol?
+    private var screenOn: NSObjectProtocol?
     private var awakePrecisely = false
 
     static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NiteCap")
@@ -199,6 +200,7 @@ final class AppModel: ObservableObject {
     private func changed(_ s: Snapshot) {
         state = s
         stayAwake(precisely: s.rung.isDim && s.status != .asleep)
+        keepScreenOn(s.tuning != nil)
         var p = preferences
         p.rates = s.rates
         if s.ladder.floorStep != (p.floorStep ?? Ladder.defaultFloorStep) { p.floorStep = s.ladder.floorStep }
@@ -214,6 +216,16 @@ final class AppModel: ObservableObject {
         activity = ProcessInfo.processInfo.beginActivity(
             options: precisely ? [.userInitiatedAllowingIdleSystemSleep, .latencyCritical] : .userInitiatedAllowingIdleSystemSleep,
             reason: "Keyboard backlight")
+    }
+
+    /// Tuning takes over two minutes without a touch, and a sleeping screen takes the keyboard's light with it.
+    private func keepScreenOn(_ on: Bool) {
+        if on, screenOn == nil {
+            screenOn = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Tuning the keyboard backlight")
+        } else if !on, let activity = screenOn {
+            ProcessInfo.processInfo.endActivity(activity)
+            screenOn = nil
+        }
     }
 
     func demoOverlay() -> Int {

@@ -25,6 +25,11 @@ public final class SimulatedKeyboard: BacklightPort {
     /// Seen on a real MacBook: also true whenever the light was sent to off.
     public var isSuppressed: Bool { brightRoom || requested == 0 }
     public var isIdleDimmed = false
+    /// Seen on a real MacBook: with the screen asleep, turning up and then off left the slow fade to off running.
+    /// Why isn't known, so this can play each reason.
+    public enum ScreenOff { case no, needsAPause, ignoresMinimum, ignoresEverythingUp }
+    public var screenOff = ScreenOff.no
+    private var lastSet = (at: -Double.infinity, before: Float(0))
     public var autoBrightness = false
     public var idleTimeout = 0.0
     public var idleSeconds = 0.0
@@ -81,6 +86,16 @@ public final class SimulatedKeyboard: BacklightPort {
         // macOS won't rest between off and its minimum.
         let v = value <= 0 ? 0 : max(value, Ladder.macMinimum)
         // Both seen on a real MacBook: a fade to where it's already headed changes nothing, and the length keeps 16 bits.
+        let now = clock()
+        switch screenOff {
+        case .no: break
+        case .needsAPause:
+            // The newer of two quick commands replaces the older one, as if it never came.
+            if now - lastSet.at < 0.05 { requested = lastSet.before; coming.removeAll { $0.at > now } }
+        case .ignoresMinimum: if v == Ladder.macMinimum { return true }
+        case .ignoresEverythingUp: if v > 0 { return true }
+        }
+        lastSet = (now, requested)
         guard v != requested else { return true }
         requested = v
         _ = light

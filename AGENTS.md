@@ -29,6 +29,7 @@ From a report by a Mac16,1 on macOS 27.2.1. `SimulatedKeyboard` does all of it.
 - A fade's length is kept in 16 bits of milliseconds (500,000 acts as 41,248). Never ask for more than 65,535.
 - A fade to the value last sent is ignored. `BacklightEngine.send` turns around first.
 - "Suppressed" is also true whenever the light was sent to 0, so it means a bright room only when the light is out.
+- With the screen asleep, turning up and then off at once leaves a slow fade to off running, up to 65 seconds. Why isn't known. `BacklightEngine.tickAsleep` looks, tries three other ways and logs which worked ("light off after …"): read that in the next report, then keep only that one.
 - The built-in keyboard is several HID services, and `hidutil` prints a list for each.
 
 ## Rules
@@ -43,4 +44,4 @@ Bump `VERSION` and add the `## vX.Y.Z — date` section to `CHANGELOG.md` in one
 
 ## Open, Adam's call
 
-- Which hold method should be the default, once there are tuning results from real MacBooks.
+- Which hold method should be the default, once there are tuning results from real MacBooks. Two cut-off runs on the Mac16,1 point to Steady: about 3 slips a minute, Hands off about 8.

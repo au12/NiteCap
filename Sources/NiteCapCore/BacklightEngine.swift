@@ -48,12 +48,21 @@ public final class BacklightEngine {
     private var fadeTime = 350
     private var idleSuspended: Bool?
     private var autoCheckedAt = -Double.infinity
+    private var offTry = OffTry()
+
+    /// With the screen asleep, macOS can ignore "off" while a slow fade toward off is under way.
+    private struct OffTry {
+        static let ways: [(name: String, through: Float)] = [("a pause", Ladder.macMinimum), ("6%", 0.0625), ("a new connection", Ladder.macMinimum)]
+        var way = -1
+        var next = Double.infinity
+        var turned = false
+    }
 
     public private(set) var rung: Rung
     public private(set) var ladder: Ladder
     public private(set) var rates: [Int: DriftRates]
     public var method: HoldMethod {
-        didSet { if method != oldValue, rung.isDim { beginHold() } }
+        didSet { if method != oldValue, case .hold = phase { beginHold() } }
     }
     /// Called when somebody changed the brightness outside NiteCap and the engine followed.
     public var onAdopt: ((Rung) -> Void)?
@@ -83,7 +92,9 @@ public final class BacklightEngine {
     }
 
     public var score: HoldScore? { hold?.score }
-    public func resetScore() { if rung.isDim, case .hold = phase { beginHold() } }
+    public func resetScore() { hold?.resetScore() }
+    /// While tuning: nobody types, and the light has to stay on to be measured.
+    public var ignoresIdle = false
 
     // MARK: Commands
 
@@ -110,6 +121,9 @@ public final class BacklightEngine {
         if rung.isDim {
             _ = send(0, 350)
             suspendIdle(false)
+            offTry = OffTry(next: now + 0.8)
+        } else {
+            offTry = OffTry()
         }
         phase = .asleep
     }
@@ -147,7 +161,7 @@ public final class BacklightEngine {
             apply(now)
             return 0.01
         case .asleep:
-            return 5
+            return tickAsleep(now)
         case .failed(let retryAt):
             if now >= retryAt {
                 _ = reconnect()
@@ -178,6 +192,39 @@ public final class BacklightEngine {
         case .hold:
             return tickHold(now)
         }
+    }
+
+    /// Checks that the light really went out, and tries other ways when it didn't. Which one worked goes in the record.
+    /// Every turn up uses the longest fade, so nothing gets brighter in a dark room.
+    private func tickAsleep(_ now: Double) -> Double {
+        guard now >= offTry.next else { return min(offTry.next - now, 5) }
+        if offTry.turned {
+            offTry.turned = false
+            _ = port.set(0, fadeMs: 350)
+            onCommand?("to 0.0 in 350 ms, after \(OffTry.ways[offTry.way].name)")
+            offTry.next = now + 0.8
+            return 0.8
+        }
+        let way = offTry.way
+        // Step 1 is what a real keyboard reports when it's off.
+        guard let step = port.step(), step > 1 else {
+            if way >= 0 { log("power", "light off after \(OffTry.ways[way].name)") }
+            offTry.next = .infinity
+            return 5
+        }
+        guard way + 1 < OffTry.ways.count else {
+            log("power", "macOS keeps the light at step \(step); it fades out within a minute")
+            offTry.next = .infinity
+            return 5
+        }
+        if way < 0 { log("power", "the light is still at step \(step), trying other ways") }
+        offTry.way += 1
+        if offTry.way == OffTry.ways.count - 1 { _ = reconnect() }
+        _ = port.set(OffTry.ways[offTry.way].through, fadeMs: Fade.longest)
+        sentTo = nil
+        offTry.turned = true
+        offTry.next = now + 0.15
+        return 0.15
     }
 
     private func reconnect() -> Bool {
@@ -396,7 +443,7 @@ public final class BacklightEngine {
         guard var controller = hold else { apply(now); return 0.01 }
         guard let step = port.step() else { retry("the hardware step can't be read", now); return 0.1 }
 
-        if port.idleTimeout > 0, port.idleSeconds >= port.idleTimeout {
+        if !ignoresIdle, port.idleTimeout > 0, port.idleSeconds >= port.idleTimeout {
             log("idle", "no input for \(Int(port.idleSeconds)) s, light off")
             saveRates()
             hold = nil
