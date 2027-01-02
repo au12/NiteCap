@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.0 — 2027-01-02
+
+Extra-dim levels hold steady by themselves, so there's nothing left to tune. On a real MacBook the light held for 48 minutes without a slip.
+
+### Changed
+- **One way to hold a dim level.** NiteCap always uses the one that was called Steady, and it keeps learning how fast your backlight moves. If you had picked another, you're moved over. Your level, shortcuts and what NiteCap has learned stay.
+- **Settings open in the middle of the screen.** The window used to sit right under the menu bar, where it looked like part of the menu.
+
+### Removed
+- **Tune for this Mac, and the Timed and Hands off methods.** In a full Tune run they slipped 4.5 and 6 times a minute, and Steady not at all.
+- **The extra tries at turning the light off after the screen slept.** macOS ignored them, and it turns the light off itself after a few seconds.
+
 ## v0.3.2 — 2027-01-02
 
 The menu bar icon now lights up on macOS 27.
