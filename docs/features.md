@@ -30,9 +30,7 @@ Your level is saved the moment you choose it. It comes back when the Mac wakes a
 
 **Turn keyboard backlight off after inactivity** in System Settings works at every level.
 
-## Tune for this Mac
-
-Under **Settings, Extra-dim levels**. It tries three ways of holding a dim level, counts how often the light slips off it, and keeps the best. It takes about two and a half minutes. Do it in a dark room, because macOS turns the backlight off in a bright one. The screen stays on until it's done.
+When the screen goes to sleep or you close the lid, the keyboard can stay lit for a few seconds before macOS turns it off.
 
 ## Updates
 

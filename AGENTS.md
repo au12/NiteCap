@@ -9,6 +9,8 @@ Out of scope: display brightness, external keyboards' lights, colors and effects
 - The level is saved as what it is (`Rung`), not as a slider position, and written at once. It comes back at launch, login, wake and after any error.
 - F5 and F6 work by turning their media keys into F18 and F19 with `hidutil`, on the built-in keyboard only, then registering those as Carbon hot keys. That needs no Accessibility permission. Other key changes are kept; quitting puts everything back.
 - Normal levels are left to macOS. NiteCap only holds the light itself below the macOS minimum.
+- There's one way to hold a dim level: turn the fade around before the light leaves its step, and learn the speed from slips. A full Tune run on the Mac16,1 had it at 0 slips a minute against 4.5 and 6 for the two others, and it held for 48 minutes without one. The others and Tune are gone.
+- The settings window opens in the middle of the screen. Under the menu bar it looked like part of the menu.
 - No Liquid Glass: CI builds with the macOS 15 SDK on purpose.
 - The logo is a keycap in a nightcap with the Option symbol as its face: closed eyes, nose, crooked mouth. Flat colors. The menu bar has the face and cap alone, as a template image. `MenuIcon.swift` and `Resources/menu-icon.svg` hold the same shapes; change both.
 - One-click updates (`Updater.swift`): a new version has to be newer, signed by the running app's own team, and notarized, in that order of trust. Every release carries `NiteCap-X.Y.Z-mac.zip` for it. `scripts/test-update.sh` does a whole update in CI and checks that a fake is refused.
@@ -18,7 +20,7 @@ Out of scope: display brightness, external keyboards' lights, colors and effects
 
 ## Layout
 
-- `Sources/NiteCapCore`: Foundation only. Engine, holding, tuning, settings, report. `swift test` runs it on Linux against `SimulatedKeyboard`.
+- `Sources/NiteCapCore`: Foundation only. Engine, holding, settings, report. `swift test` runs it on Linux against `SimulatedKeyboard`.
 - `Sources/KeyboardBridge`: the only place that touches CoreBrightness and the I/O Registry. Every private call is checked before use.
 - `Sources/NiteCapApp`: the Mac app. Only CI compiles it. `--demo` runs it on a made-up keyboard, `--check` says whether macOS still has the calls it needs.
 
@@ -30,7 +32,7 @@ From a report by a Mac16,1 on macOS 27.2.1. `SimulatedKeyboard` does all of it.
 - A fade's length is kept in 16 bits of milliseconds (500,000 acts as 41,248). Never ask for more than 65,535.
 - A fade to the value last sent is ignored. `BacklightEngine.send` turns around first.
 - "Suppressed" is also true whenever the light was sent to 0, so it means a bright room only when the light is out.
-- With the screen asleep, turning up and then off at once leaves a slow fade to off running, up to 65 seconds. Why isn't known. `BacklightEngine.tickAsleep` looks, tries three other ways and logs which worked ("light off after …"): read that in the next report, then keep only that one.
+- With the screen asleep, macOS ignores commands to turn up, so "off" is ignored too when the last command was already a fade to off. That's fine: macOS cuts the light itself after a few seconds, lid included (Adam, 27.2.1). The hardware step goes on fading slowly then and isn't what the light does. Don't try to fix it.
 - The built-in keyboard is several HID services, and `hidutil` prints a list for each.
 
 ## Rules
@@ -42,7 +44,3 @@ From a report by a Mac16,1 on macOS 27.2.1. `SimulatedKeyboard` does all of it.
 ## Releasing
 
 Bump `VERSION` and add the `## vX.Y.Z — date` section to `CHANGELOG.md` in one commit on `main`. CI makes the tag and the release.
-
-## Open, Adam's call
-
-- Which hold method should be the default, once there are tuning results from real MacBooks. Two cut-off runs on the Mac16,1 point to Steady: about 3 slips a minute, Hands off about 8.

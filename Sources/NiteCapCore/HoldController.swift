@@ -1,23 +1,5 @@
 import Foundation
 
-/// How a level under the macOS minimum is held.
-public enum HoldMethod: String, Codable, CaseIterable, Sendable {
-    /// Works out where the light is inside its step and turns around before it slips out.
-    case steady
-    /// Lets the light drift the slow way and only steps in when it slips. Fewer commands, more slips.
-    case freeze
-    /// Turns around on a fixed beat, whatever the hardware says. Kept to compare against.
-    case timed
-
-    public var title: String {
-        switch self {
-        case .steady: return "Steady"
-        case .freeze: return "Hands off"
-        case .timed: return "Timed"
-        }
-    }
-}
-
 public enum Direction: String, Codable, Sendable { case down, up }
 
 /// A fade toward off (`down`) or toward the macOS minimum (`up`).
@@ -54,14 +36,12 @@ public struct HoldScore: Equatable, Sendable {
 /// the time. That says where the light sits inside its step, and when to turn around. Each slip corrects the
 /// estimate. This has no clock and no hardware of its own: `tick` takes the time and the step and answers with a fade.
 public struct HoldController {
-    static let timedLeg = 2.0
     /// From asking for a fade to seeing the light follow it.
     static let latency = 0.03
     static let margin = 0.22
 
     public let target: Int
     public let floorStep: Int
-    public let method: HoldMethod
     public private(set) var rates: DriftRates
     public private(set) var score = HoldScore()
 
@@ -80,10 +60,9 @@ public struct HoldController {
     private var slippedAt: Double?
     private var hurrying = false
 
-    public init(target: Int, floorStep: Int, method: HoldMethod, rates: DriftRates = .init()) {
+    public init(target: Int, floorStep: Int, rates: DriftRates = .init()) {
         self.target = target
         self.floorStep = floorStep
-        self.method = method
         self.rates = rates
     }
 
@@ -172,22 +151,11 @@ public struct HoldController {
 
     private func stay(_ now: Double) -> Fade {
         guard let fade else { return Fade(slowWay, Fade.longest) }
-        if method == .timed {
-            // Both ways cover the same distance.
-            let down = Self.timedLeg, up = down * Double(target) / Double(max(floorStep - target, 1))
-            let over = now - fadeStarted >= (fade.direction == .down ? down : up)
-            return Fade(over || fade.milliseconds != Fade.longest ? (fade.direction == .down ? .up : .down) : fade.direction, Fade.longest)
-        }
         guard let p = position else { return Fade(fade.direction, Fade.longest) }
         if fade.milliseconds != Fade.longest {
             // Arrived on a quicker fade: carry on to the middle, then slow down.
             let middle = fade.direction == .down ? p <= 0.5 + lead(fade) : p >= 0.5 - lead(fade)
             return middle ? Fade(slowWay, Fade.longest) : fade
-        }
-        if method == .freeze {
-            // In from the edge first, then leave it alone.
-            if fade.direction == slowWay { return fade }
-            return (fade.direction == .down ? p < 0.3 : p > 0.7) ? Fade(slowWay, Fade.longest) : fade
         }
         if fade.direction == .down, p < Self.margin + lead(fade) { return Fade(.up, Fade.longest) }
         if fade.direction == .up, p > 1 - Self.margin - lead(fade) { return Fade(.down, Fade.longest) }
@@ -201,7 +169,7 @@ public struct HoldController {
     /// Seconds until the next look at the hardware.
     public var pollInterval: Double {
         guard lastStep == target, let fade, fade.milliseconds == Fade.longest else { return 0.008 }
-        guard let p = position, method != .timed else { return 0.03 }
+        guard let p = position else { return 0.03 }
         let left = fade.direction == .down ? p - Self.margin : 1 - Self.margin - p
         return min(max(left / max(abs(speed(fade, straight)), 0.001), 0.01), 0.05)
     }

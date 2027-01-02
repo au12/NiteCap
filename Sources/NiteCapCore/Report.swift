@@ -50,7 +50,7 @@ public enum Report {
         }
         if let s = f.score, f.wantsDim, s.seconds > 20 {
             out.append(s.slipsPerMinute > 4
-                ? Check("Steadiness", .warning, String(format: "The light slips %.1f times a minute. Run Tune for this Mac.", s.slipsPerMinute))
+                ? Check("Steadiness", .warning, String(format: "The light slips %.1f times a minute. One or two levels up is usually steadier.", s.slipsPerMinute))
                 : Check("Steadiness", .good, String(format: "%.1f slips a minute.", s.slipsPerMinute)))
         }
         if f.functionKeysOn {
@@ -84,15 +84,12 @@ public enum Report {
         s += "\n## This Mac\n\n"
         s += "- NiteCap \(f.appVersion), macOS \(f.macOS), \(f.model)\n"
         s += "- Level \(f.rungName), macOS says \(f.level.map { "\($0)" } ?? "?"), hardware step \(f.step.map(String.init) ?? "?")\n"
-        s += "- macOS minimum at step \(p.floorStep.map(String.init) ?? "not measured yet"), hold method \(p.method.title)\n"
+        s += "- macOS minimum at step \(p.floorStep.map(String.init) ?? "not measured yet")\n"
         if let score = f.score {
             s += String(format: "- This hold: %.0f s, %.1f%% on the step, %d slips, %d commands\n", score.seconds, score.onTargetShare * 100, score.slips, score.commands)
         }
         for (step, r) in p.rates.sorted(by: { $0.key < $1.key }) {
             s += String(format: "- Speed at step %d, against a straight fade: down x%.2f, up x%.2f\n", step, r.down, r.up)
-        }
-        for t in p.tuning ?? [] {
-            s += String(format: "- Tuning, %@: %.1f slips/min, %.1f%% on the step, %.0f commands/min\n", t.method.title, t.slipsPerMinute, t.onTargetPercent, t.commandsPerMinute)
         }
         if !f.bridge.isEmpty { s += "\n## Backlight hardware\n\n```\n\(Trace.scrubLines(f.bridge))\n```\n" }
         if !f.keys.isEmpty { s += "\n## Key changes\n\n```\n\(Trace.scrubLines(f.keys))\n```\n" }

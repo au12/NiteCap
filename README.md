@@ -4,14 +4,14 @@
 
 <p align="center"><img src="docs/screenshots/desktop-menu-dark.png" width="330" alt="NiteCap's menu: a brightness slider with a stretch for the extra-dim levels"></p>
 
-> **New, and early.** If yours flickers, run [Tune](docs/features.md#tune-for-this-mac) and [send a report](docs/troubleshooting.md).
+> **New, and early.** If yours flickers, [send a report](docs/troubleshooting.md).
 
 ## What it does
 
 - **One-press keys.** F5 dims, F6 brightens, ⇧F5 turns the light off and on. Hold a key to keep going. [More](docs/features.md#keys)
 - **Remembers.** Your level comes back after sleep, a restart or an update.
 - **Extra-dim levels.** Up to ten levels darker than the macOS minimum. [How that works](docs/how-it-works.md)
-- **Tunes itself to your Mac.** It measures three ways of holding a dim level and keeps the steadiest.
+- **Learns your Mac.** It picks up how fast your backlight moves while it holds a level. There's nothing to set up.
 - **Updates in one click.** Settings tells you when there's a new version. [More](docs/features.md#updates)
 - **Stays out of the way.** A menu bar icon. No account, nothing collected. The only thing it does online is ask GitHub for the newest version, and you can turn that off.
 

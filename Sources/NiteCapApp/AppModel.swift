@@ -18,7 +18,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var refusedShortcuts: [String] = []
     @Published private(set) var startsAtLogin = false
     @Published private(set) var loginNeedsApproval = false
-    @Published private(set) var tuningNote: String?
     @Published private(set) var settingsSaved = true
     @Published var toast: String?
     /// True once a shortcut has arrived.
@@ -37,7 +36,6 @@ final class AppModel: ObservableObject {
     private var saveSoon: DispatchWorkItem?
     private var started = false
     private var activity: NSObjectProtocol?
-    private var screenOn: NSObjectProtocol?
     private var awakePrecisely = false
 
     static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NiteCap")
@@ -82,7 +80,6 @@ final class AppModel: ObservableObject {
         trace.add("app", "NiteCap \(BuildInfo.version) started on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         host.onChange = { [weak self] s in MainActor.assumeIsolated { self?.changed(s) } }
         host.onAdopt = { [weak self] rung in MainActor.assumeIsolated { self?.remember(rung) } }
-        host.onTuned = { [weak self] results, trouble in MainActor.assumeIsolated { self?.tuned(results, trouble) } }
         hotKeys.onAction = { [weak self] action in self?.perform(action, fromKey: true) }
         if !demo {
             if FileManager.default.fileExists(atPath: Self.runningFile.path) { trace.add("crash", "the last run didn't end properly") }
@@ -200,7 +197,6 @@ final class AppModel: ObservableObject {
     private func changed(_ s: Snapshot) {
         state = s
         stayAwake(precisely: s.rung.isDim && s.status != .asleep)
-        keepScreenOn(s.tuning != nil)
         var p = preferences
         p.rates = s.rates
         if s.ladder.floorStep != (p.floorStep ?? Ladder.defaultFloorStep) { p.floorStep = s.ladder.floorStep }
@@ -218,23 +214,12 @@ final class AppModel: ObservableObject {
             reason: "Keyboard backlight")
     }
 
-    /// Tuning takes over two minutes without a touch, and a sleeping screen takes the keyboard's light with it.
-    private func keepScreenOn(_ on: Bool) {
-        if on, screenOn == nil {
-            screenOn = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Tuning the keyboard backlight")
-        } else if !on, let activity = screenOn {
-            ProcessInfo.processInfo.endActivity(activity)
-            screenOn = nil
-        }
-    }
-
     func demoOverlay() -> Int {
         overlay.show(fraction: Double(index) / Double(ladder.rungs.count - 1), name: levelName, stay: true)
         return overlay.windowNumber
     }
 
     var statusLine: String {
-        if let t = state.tuning { return "Tuning, \(Int(t * 100))% done" }
         switch state.status {
         case .starting: return "Starting"
         case .moving: return "Fading"
@@ -252,22 +237,6 @@ final class AppModel: ObservableObject {
         case .failed: return .red
         case .suppressed: return .orange
         default: return .gray
-        }
-    }
-
-    // MARK: Tuning
-
-    func setMethod(_ m: HoldMethod) { preferences.method = m; host.setMethod(m); save(); say("Saved") }
-    func tune() { tuningNote = nil; host.tune() }
-    func cancelTuning() { host.cancelTuning() }
-    private func tuned(_ results: [Tuner.Result]?, _ trouble: String?) {
-        if let results, let best = results.first {
-            preferences.tuning = results
-            preferences.method = best.method
-            save()
-            tuningNote = "\(best.method.title) was the steadiest on this Mac, so it's now in use."
-        } else {
-            tuningNote = trouble
         }
     }
 

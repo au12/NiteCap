@@ -80,13 +80,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         settings = window
         window.contentViewController = NSHostingController(rootView: SettingsView(page: page).environmentObject(model).environmentObject(model.updater))
         window.title = "NiteCap"
-        if !window.isVisible { window.center() }
+        if !window.isVisible { center(window) }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// In the middle of the screen, clear of the menu bar, so it doesn't look like a part of the menu.
+    /// The size is set first: until it's drawn, the window is as small as its empty content.
+    private func center(_ window: NSWindow) {
+        window.setContentSize(SettingsView.size)
+        guard let area = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return window.center() }
+        let size = window.frame.size
+        window.setFrameOrigin(NSPoint(x: (area.midX - size.width / 2).rounded(), y: max((area.midY - size.height / 2).rounded(), area.minY)))
+    }
+
     private func makeWindow() -> NSWindow {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 560), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        let w = NSWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
         return w
     }
@@ -119,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             let overlay = name == "overlay" ? self.model.demoOverlay() : nil
+            if let w = self.settings, let screen = w.screen { print("settings window \(w.frame) in \(screen.visibleFrame)") }
             print("menu bar icon \(self.item?.button?.effectiveAppearance.name.rawValue ?? "missing"), capsule \(self.capsule?.frame ?? .zero)"); fflush(stdout)
             try? "\(overlay ?? self.settings?.windowNumber ?? 0)".write(toFile: "/tmp/nitecap-window", atomically: true, encoding: .utf8)
         }

@@ -26,7 +26,6 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var rung: Rung = .normal(0.5)
     /// Where "on" goes back to.
     public var lastLit: Rung = .normal(0.5)
-    public var method: HoldMethod = .steady
     public var floorStep: Int?
     public var rates: [Int: DriftRates] = [:]
     public var functionKeys = true
@@ -43,15 +42,14 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var checkForUpdates = true
     /// The version that started an update; the one that opens next says how it went.
     public var updatingFrom: String?
-    public static let latestNews = 2
-    public var tuning: [Tuner.Result]?
+    public static let latestNews = 3
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         // "rates" held guesses from 0.2.1 and earlier that were wrong, so the name isn't used again.
-        case rung, lastLit, method, floorStep, rates = "corrections", functionKeys, showOverlay, shortcuts, displacedMappings
-        case autoWasOn, debugUntil, hasRunBefore, newsSeen, tuning, checkForUpdates, updatingFrom
+        case rung, lastLit, floorStep, rates = "corrections", functionKeys, showOverlay, shortcuts, displacedMappings
+        case autoWasOn, debugUntil, hasRunBefore, newsSeen, checkForUpdates, updatingFrom
     }
 
     /// A missing or unreadable entry falls back to its default instead of losing the whole file.
@@ -59,13 +57,13 @@ public struct Preferences: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init()
         func get<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback }
-        rung = get(.rung, rung); lastLit = get(.lastLit, lastLit); method = get(.method, method)
+        rung = get(.rung, rung); lastLit = get(.lastLit, lastLit)
         floorStep = get(.floorStep, Int?.none); rates = get(.rates, rates)
         functionKeys = get(.functionKeys, functionKeys); showOverlay = get(.showOverlay, showOverlay)
         shortcuts = get(.shortcuts, shortcuts); displacedMappings = get(.displacedMappings, displacedMappings)
         autoWasOn = get(.autoWasOn, autoWasOn); debugUntil = get(.debugUntil, Date?.none)
         hasRunBefore = get(.hasRunBefore, hasRunBefore); newsSeen = get(.newsSeen, newsSeen)
-        checkForUpdates = get(.checkForUpdates, checkForUpdates); updatingFrom = get(.updatingFrom, String?.none); tuning = get(.tuning, [Tuner.Result]?.none)
+        checkForUpdates = get(.checkForUpdates, checkForUpdates); updatingFrom = get(.updatingFrom, String?.none)
     }
 
     public static func load(from url: URL) -> Preferences {

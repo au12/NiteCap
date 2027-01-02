@@ -4,7 +4,7 @@ Start with **Settings, Help and support, Check now**. It names most problems.
 
 | What you see | Try |
 |---|---|
-| A dim level pulses | **Settings, Extra-dim levels, Tune now** in a dark room. If it still shows, go one or two levels up |
+| A dim level pulses | Give it a minute: NiteCap learns from every slip. If it still shows, go one or two levels up and [send a report](#sending-a-report) |
 | F5 and F6 do nothing | Turn the switch under **Settings, Keys** off and on. Another key remapper, such as Karabiner-Elements, may have the keyboard |
 | The light is off in daylight | macOS turns it off in a bright room |
 | The level doesn't come back after a restart | **Open at login** has to be on. macOS may ask you to allow it in System Settings, General, Login Items |

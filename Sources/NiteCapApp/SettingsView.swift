@@ -7,6 +7,7 @@ struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var updater: Updater
     @State var page: SettingsPage = .main
+    static let size = CGSize(width: 480, height: 560)
 
     var body: some View {
         ScrollView {
@@ -26,7 +27,7 @@ struct SettingsView: View {
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(width: 480, height: 560)
+        .frame(width: Self.size.width, height: Self.size.height)
         .background(Color(nsColor: .windowBackgroundColor))
         .overlay(alignment: .bottom) {
             if let toast = model.toast {
@@ -178,40 +179,7 @@ struct DimmingPage: View {
     var body: some View {
         PageTitle("Extra-dim levels", "Levels darker than macOS allows. NiteCap has to hold them there, and the darkest can flicker a little.")
         StateCard(color: model.statusColor, title: model.statusLine, text: "Now at \(model.levelName.lowercased()).")
-        Card("Steadiness") {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Tune for this Mac").fontWeight(.medium)
-                Text("Tries three ways of holding a dim level, counts how often the light slips, and keeps the best. It takes about two and a half minutes. The keys change brightness a few times.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if let t = model.state.tuning {
-                    HStack { ProgressView(value: t); Button("Stop") { model.cancelTuning() } }
-                } else {
-                    Button("Tune now") { model.tune() }.disabled(model.ladder.firstNormalIndex < 2)
-                }
-                if let note = model.tuningNote { Text(note).font(.callout) }
-            }.padding(12)
-            Line()
-            HStack {
-                Text("Method")
-                Spacer()
-                Picker("Method", selection: Binding(get: { model.preferences.method }, set: { model.setMethod($0) })) {
-                    ForEach(HoldMethod.allCases, id: \.self) { Text($0.title).tag($0) }
-                }.labelsHidden().fixedSize().disabled(model.state.tuning != nil)
-            }.padding(.horizontal, 12).padding(.vertical, 9)
-            if let results = model.preferences.tuning {
-                Line()
-                VStack(spacing: 5) {
-                    ForEach(results, id: \.method) { r in
-                        HStack {
-                            Text(r.method.title)
-                            Spacer()
-                            Text(String(format: "%.1f slips a minute", r.slipsPerMinute)).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    }
-                }.font(.callout).padding(12)
-            }
-        }
-        InfoNote("A very slow fade between the macOS minimum and off passes through darker steps on the way. NiteCap reads the backlight's hardware step many times a second and turns the fade around before the light leaves the step you chose. Steady works out where the light is inside its step and corrects itself after every slip. Hands off lets it drift the slow way and steps in when it slips. Timed turns around on a fixed beat.")
+        InfoNote("A very slow fade between the macOS minimum and off passes through darker steps on the way. NiteCap reads the backlight's hardware step many times a second and turns the fade around before the light leaves the step you chose. It works out where the light is inside its step, and learns from every slip how fast the light moves on your Mac.")
     }
 }
 
