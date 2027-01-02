@@ -34,6 +34,22 @@ jobs:
             sleep 1; $N --demo --shot overlay $look & sleep 5
             screencapture -x out/$look-lit.png; pkill -x NiteCap; kill $menu || true; sleep 1
           done
+          # A see-through menu bar takes its look from the wallpaper, not from the Mac.
+          sudo defaults write com.apple.universalaccess reduceTransparency -bool false || true
+          defaults write com.apple.universalaccess reduceTransparency -bool false || true
+          osascript -e 'tell app "System Events" to tell appearance preferences to set dark mode to false' || true
+          for paper in 101030 f0f0e0; do
+            python3 -c "
+          import struct,zlib,sys
+          c=bytes.fromhex('$paper');w,h=1024,768
+          k=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
+          open('/tmp/$paper.png','wb').write(b'\x89PNG\r\n\x1a\n'+k(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+k(b'IDAT',zlib.compress((b'\0'+c*w)*h))+k(b'IEND',b''))"
+            osascript -e "tell app \"System Events\" to set picture of every desktop to \"/tmp/$paper.png\"" || true
+            killall Dock ControlCenter MenuBarAgent || true; sleep 5
+            ./menu-highlight & menu=$!
+            sleep 1; $N --demo --shot overlay & sleep 5
+            screencapture -x out/paper-$paper.png; pkill -x NiteCap; kill $menu || true; sleep 1
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: macos-27, path: out/ }
