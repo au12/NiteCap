@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.2 — 2027-01-02
+
+The menu bar icon now lights up on macOS 27.
+
+### Fixed
+- **The menu bar icon didn't light up with the overlay on macOS 27.** That macOS draws the menu bar itself and ignores an app that asks for the highlight, so NiteCap now puts its own behind the icon, made to match the one macOS draws.
+
 ## v0.3.1 — 2027-01-01
 
 Tune can finish, and extra-dim levels should slip even less. Both come from the second report from a real MacBook.
