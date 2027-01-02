@@ -374,7 +374,7 @@ final class StorageTests: XCTestCase {
     func testDamagedFileKeepsWhatItCan() throws {
         let url = temp()
         try Preferences().save(to: url)
-        try #"{"rung":{"dim":{"_0":4}},"method":"freeze","tuning":[{"method":"timed"}],"corrections":[9,{"down":0.95,"up":0.96}],"showOverlay":false}"#.write(to: url, atomically: true, encoding: .utf8)
+        try #"{"rung":{"dim":{"_0":4}},"method":"freeze","tuning":[{"method":"timed"}],"corrections":{"9":{"down":0.95,"up":0.96}},"showOverlay":false}"#.write(to: url, atomically: true, encoding: .utf8)
         let p = Preferences.load(from: url)
         XCTAssertEqual(p.rung, .dim(4)); XCTAssertEqual(p.rates[9], DriftRates(down: 0.95, up: 0.96)); XCTAssertFalse(p.showOverlay)
         try "nonsense".write(to: url, atomically: true, encoding: .utf8)
