@@ -28,14 +28,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.item = item
         // As macOS does with its own icons for brightness and volume.
         model.overlay.onVisible = { [weak self] visible in
-            guard let self else { return }
-            self.item?.button?.highlight(visible || self.popover.isShown)
+            self?.light(visible)
         }
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: menuView)
         if let i = CommandLine.arguments.firstIndex(of: "--shot") { shot(Array(CommandLine.arguments[(i + 1)...])) }
         else if model.updateResult != nil { showSettings(.updates) }
         else if first || model.hasNews { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.toggle() } }
+    }
+
+    /// macOS 27 draws the menu bar in another process and ignores `highlight` (Apple's FB23330269). Its new way,
+    /// `expandedInterfaceDelegate`, only works for clicks. So there the icon brings its own capsule.
+    private func light(_ on: Bool) {
+        guard let button = item?.button else { return }
+        if #available(macOS 27, *) {
+            button.image = on && !popover.isShown ? MenuIcon.lit(NSSize(width: button.bounds.width, height: min(button.bounds.height, 24))) : MenuIcon.image
+        } else {
+            button.highlight(on || popover.isShown)
+        }
     }
 
     private var menuView: some View {
@@ -98,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             let overlay = name == "overlay" ? self.model.demoOverlay() : nil
+            if let b = self.item?.button { print("menu bar icon \(b.bounds.size) in \(b.window?.frame ?? .zero)"); fflush(stdout) }
             try? "\(overlay ?? self.settings?.windowNumber ?? 0)".write(toFile: "/tmp/nitecap-window", atomically: true, encoding: .utf8)
         }
     }

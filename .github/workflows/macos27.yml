@@ -1,0 +1,39 @@
+# Started by hand: runs the app, built as for a release, on macOS 27 and takes pictures of the whole screen.
+# The release itself is built and tested on macOS 15, which draws the menu bar differently.
+name: Look on macOS 27
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build.sh && ditto -c -k --keepParent build/NiteCap.app NiteCap.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: NiteCap.zip }
+  look:
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: app }
+      - run: |
+          sw_vers; mkdir out; ditto -x -k NiteCap.zip .
+          swiftc scripts/menu-highlight.swift -o menu-highlight
+          N=NiteCap.app/Contents/MacOS/NiteCap
+          $N --check || true
+          screencapture -x out/before.png
+          for look in light dark; do
+            [ $look = dark ] && osascript -e 'tell app "System Events" to tell appearance preferences to set dark mode to true' || true
+            $N --demo --shot main & sleep 5; screencapture -x out/$look-idle.png; pkill -x NiteCap; sleep 1
+            ./menu-highlight & menu=$!
+            sleep 1; $N --demo --shot overlay $look & sleep 5
+            screencapture -x out/$look-lit.png; pkill -x NiteCap; kill $menu || true; sleep 1
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: macos-27, path: out/ }
